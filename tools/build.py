@@ -1,8 +1,10 @@
 """Genera nube_verb.jsfx desde src/nube_verb.template.jsfx.
 La red de retardos (FDN) va desenrollada con variables sueltas en vez de arreglos: en EEL2 es ~3x más rápido.
 Marcadores: //@GEN:<NOMBRE>@ en una línea propia."""
-import pathlib, re
+import pathlib, re, sys
 ROOT = pathlib.Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "src"))
+from presets import LIB, DEF
 SRC, DST = ROOT / "src/nube_verb.template.jsfx", ROOT / "nube_verb.jsfx"
 
 def par(v): return bin(v).count("1") & 1
@@ -88,10 +90,60 @@ def er_sum():
         return f"  a_e{ch} = " + "\n    + ".join(terms) + ";"
     return side("L", 0) + "\n" + side("R", 16)
 
+def bl_load():
+    return "\n".join(f"  b_t{k} = blT[{k}]; b_g{k} = blG[{k}];" for k in range(24))
+
+def bl_sum():
+    out = []
+    for ch, buf, off in (("L", "blL", 0), ("R", "blR", 12)):
+        terms = [f"b_g{off + k} * {buf}[(a_bw - b_t{off + k}) & 262143]" for k in range(12)]
+        out.append(f"  a_p{ch} = " + "\n    + ".join(terms) + ";")
+    return "\n".join(out)
+
 def snap(n=16):
     return "\n".join(f"  f_ls{i} = f_dd{i} = lnT[{i}]; f_di{i} = 0;" for i in range(n))
 
-GEN = {"SNAP": snap(), "ERLOAD": er_load(), "ERSUM": er_sum(), "LOAD": load(), "INIT": init(), "CTRL": ctrl(), "RENORM": renorm(), "DIFF": diff(),
+def num(x): return f"{x:g}"
+
+def library():
+    out = []
+    for cat, items in LIB:
+        for nm, prm in items:
+            assert "," not in nm and nm not in [o[0] for o in out], nm
+            for k in prm: assert k in DEF or k == 28, (nm, k)
+            out.append((nm, prm, cat))
+    return out
+
+def tree(lo, hi, leaf):
+    if lo == hi: return leaf(lo)
+    mid = (lo + hi) // 2
+    return f"n <= {mid} ? {tree(lo, mid, leaf)} : {tree(mid + 1, hi, leaf)}"
+
+def presets_code():
+    lib = library(); n = len(lib)
+    body = lambda k: "( " + " ".join(f"sset({i}, {num(v)});" for i, v in sorted(lib[k - 1][1].items())) + " )" if lib[k - 1][1] else "0"
+    names = tree(1, n, lambda k: f'"{lib[k - 1][0]}"')
+    defs = " ".join(f"sset({i}, {num(v)});" for i, v in sorted(DEF.items()))
+    return (f"NPRESETS = {n};\nfunction preset_name(n)\n(\n  n < 1 || n > {n} ? \"\" : {names};\n);\n"
+            f"function load_preset(n)\n(\n  {defs}\n  (n >= 1 && n <= {n}) ? ( {tree(1, n, body)}; );\n"
+            f"  CUR_PRESET = n; upd = 1;\n);")
+
+def menu_code():
+    """Un submenú por categoría; gfx_showmenu cuenta el título (#) como 1 y no cuenta los submenús."""
+    parts = ["#PRESETS DE NUBE VERB"]
+    for cat, items in LIB:
+        names = [nm for nm, _ in items]
+        if cat: parts += [">" + cat] + names[:-1] + ["<" + names[-1]]
+        else: parts += names
+    return ("function menu_presets() local(r)\n(\n"
+            f'  #m = "{"|".join(parts)}";\n'
+            "  gfx_x = dd_x; gfx_y = dd_y;\n  r = gfx_showmenu(#m);\n  r >= 2 ? load_preset(r - 1);\n);")
+
+def slider31():
+    pn = [nm for nm, *_ in library()]
+    return f"slider31:0<0,{len(pn)},1{{-,{','.join(pn)}}}>-Cargar preset"
+
+GEN = {"SLIDER31": slider31(), "PRESETS": presets_code(), "MENU": menu_code(), "BLLOAD": bl_load(), "BLSUM": bl_sum(), "SNAP": snap(), "ERLOAD": er_load(), "ERSUM": er_sum(), "LOAD": load(), "INIT": init(), "CTRL": ctrl(), "RENORM": renorm(), "DIFF": diff(),
        "READ16": read(16), "READ8": read(8), "WRITE16": write(16), "WRITE8": write(8)}
 txt = SRC.read_text()
 def sub(m):

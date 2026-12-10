@@ -1,9 +1,12 @@
 -- Carga Nube Verb en una pestaña nueva, renderiza cada caso y cierra la pestaña.
--- Uso: REAPER -nonewinst tests/render_cases.lua   (escribe tests/out/*.wav y tests/out/log.txt)
+-- Uso: tests/run.sh (REAPER propio; escribe tests/out/*.wav y tests/out/log.txt). FX: tests/out/fx.txt
 local ROOT = debug.getinfo(1, "S").source:match("^@(.*)/[^/]*$")
 local OUT = ROOT .. "/out"
 os.execute('mkdir -p "' .. OUT .. '"')
 local logf = io.open(OUT .. "/log.txt", "w")
+local function rd(f, d) local h = io.open(OUT .. "/" .. f); if not h then return d end local v = h:read("l"); h:close(); return v or d end
+local FX = rd("fx.txt", "JS:Nube Verb/nube_verb.jsfx")
+local NPRESETS = tonumber(rd("npresets.txt", "27"))
 local function log(...) local t = {} for _, v in ipairs({...}) do t[#t+1] = tostring(v) end logf:write(table.concat(t, " "), "\n") logf:flush() end
 
 -- slider N (1..31) = parámetro N-1. Los sliders con forma :log=mid van normalizados 0..1
@@ -57,9 +60,13 @@ local CASES = {
   {"freeze",      "noise_burst.wav", W{[5] = 2}, {27, 1.5, 1}},
   {"big_mod_max", "impulse.wav",     W{[5] = 20, [6] = 100, [1] = 4, [10] = 100, [11] = 5, [12] = 4, [14] = 2}},
   {"tiny",        "impulse.wav",     W{[5] = 0.1, [6] = 0, [1] = 1}},
+  -- 1.2: crecimiento
+  {"grow0",       "impulse.wav",     W{[5] = 3}},
+  {"grow500",     "impulse.wav",     W{[5] = 3, [32] = 500}},
+  {"grow1000",    "impulse.wav",     W{[5] = 3, [32] = 1000}},
 }
 for m = 0, 5 do CASES[#CASES + 1] = {"mode" .. m, "impulse.wav", W{[1] = m, [8] = 50, [7] = 80}} end
-for p = 1, 27 do CASES[#CASES + 1] = {"preset" .. p, "noise_burst.wav", {[31] = p}} end
+for p = 1, NPRESETS do CASES[#CASES + 1] = {"preset" .. p, "noise_burst.wav", {[31] = p}} end
 
 reaper.Main_OnCommand(40859, 0) -- nueva pestaña
 reaper.GetSetProjectInfo(0, "PROJECT_SRATE", 48000, true)
@@ -80,7 +87,7 @@ for _, c in ipairs(CASES) do
     reaper.SetMediaItemInfo_Value(item, "D_LENGTH", (reaper.GetMediaSourceLength(s)))
     reaper.UpdateItemInProject(item)
     while reaper.TrackFX_GetCount(tr) > 0 do reaper.TrackFX_Delete(tr, 0) end
-    local fx = reaper.TrackFX_AddByName(tr, "JS:Nube Verb/nube_verb.jsfx", false, -1)
+    local fx = reaper.TrackFX_AddByName(tr, FX, false, -1)
     if fx < 0 or reaper.TrackFX_GetNumParams(tr, fx) < 31 then log("ERROR no cargó el FX") break end
     if params[31] then reaper.TrackFX_SetParam(tr, fx, 30, params[31]) end
     for s_, v in pairs(params) do

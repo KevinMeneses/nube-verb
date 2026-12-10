@@ -111,7 +111,19 @@ for m in range(6):
     inrange(f"espacio {m}: RT60 2 s", rt60(load(f"mode{m}")), 1.7, 2.35)
 for name in ("tiny", "big_mod_max"):
     inrange(f"{name}: suena", rms(load(name)), -90, 0)
-for p in range(1, 28):
+# 1.2: crecimiento. La cola llega a su máximo cerca del tiempo elegido; la energía total casi no cambia
+def env_peak(name):
+    x = load(name).mean(axis=1); w = int(0.02 * SR)
+    e = [rms(x[i:i + w]) for i in range(0, len(x) - w, w)]
+    return (int(np.argmax(e)) + 0.5) * 0.02, e
+for name, lo, hi in (("grow0", 0, 0.1), ("grow500", 0.3, 0.6), ("grow1000", 0.6, 1.1)):
+    t, _ = env_peak(name); inrange(f"{name}: máximo de la cola (s)", t, lo, hi)
+e0 = rms(load("grow0")[:int(4 * SR)])
+for name in ("grow500", "grow1000"):
+    inrange(f"{name}: energía vs sin crecimiento (dB)", rms(load(name)[:int(4 * SR)]) - e0, -3, 3)
+_, e = env_peak("grow1000"); inrange("grow1000: sube de a poco (0.1 s vs máximo, dB)", e[5] - max(e), -40, -6)
+N = int(open(D / "npresets.txt").read())
+for p in range(1, N + 1):
     x = load(f"preset{p}"); inrange(f"preset {p}: cola audible tras la ráfaga", lv(x, 2.6, 2.8), -80, -10)
 print("\nFALLAS:", fails)
 sys.exit(1 if fails else 0)
