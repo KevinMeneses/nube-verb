@@ -63,3 +63,26 @@ for name, x in P.items():
     save(f"f_{name}", x)
     save(f"f_sin_{name}", mix - x)                            # fondo: el beat sin esa parte
 print("ok", sorted(p.name for p in OUT.glob("f_*.wav")))
+
+# ---- instrumentos (tanda 3): keys, guitarra, kalimba. Cada una termina con 3 s de silencio
+def inst(name, x):
+    x = np.concatenate([x, np.zeros((3 * SR, 2))]); x *= 10 ** (-6 / 20) / np.abs(x).max()
+    sf.write(OUT / f"{name}.wav", x.astype(np.float32), SR, subtype="FLOAT")
+
+rh = smp("Keys - Rhodes C4")                                  # acordes Am7 Fmaj7 C G (1.7 s cada uno, rasgueo de 15 ms)
+CH = [[-3, 0, 4, 7], [-7, -3, 0, 4], [-12, -5, 0, 4], [-5, -1, 2, 7]]
+keys = np.zeros((int(4 * 1.7 * SR) + len(rh), 2))
+for c, ch in enumerate(CH):
+    for j, st in enumerate(ch):
+        n = pitch(rh, st)[:int(1.65 * SR)].copy(); f = int(0.03 * SR); n[-f:] *= np.linspace(1, 0, f)[:, None]
+        i = int((c * 1.7 + j * 0.015) * SR); keys[i:i + len(n)] += 0.7 * n
+inst("f_keys", keys[:int(4 * 1.7 * SR)])
+inst("f_guitarra", smp("Guitarra - Arpegio 90 BPM 2 compases"))
+ka = smp("Kalimba C5"); E = 60 / 90 / 2                       # corcheas a 90 BPM
+MEL = [0, 3, 7, 10, 7, 3, 5, 2, 0, 3, 7, 12, 10, 7, 5, 3]
+kal = np.zeros((int(len(MEL) * E * SR) + len(ka), 2))
+for j, st in enumerate(MEL):
+    i = int(j * E * SR); n = pitch(ka, st - 12)[:int(1.5 * SR)].copy(); f = int(0.05 * SR); n[-f:] *= np.linspace(1, 0, f)[:, None]
+    kal[i:i + len(n)] += 0.6 * n
+inst("f_kalimba", kal[:int(len(MEL) * E * SR) + SR])
+print("ok instrumentos")
