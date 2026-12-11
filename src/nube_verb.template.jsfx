@@ -312,7 +312,7 @@ update_params();
 // detenido (o al empezar a sonar) pre-delay y ganancias saltan directo; sonando se deslizan sin clics
 a_ps = play_state & 5;
 (!a_ps || !a_lps) ? (
-  a_pd = pd_t; a_dg = dry_t; a_wg = wet_t; a_og = out_t;
+  a_pd = pd_t; a_dg = dry_t; a_wg = wet_t; a_og = out_t; a_sp = 0;
 //@GEN:SNAP@
 );
 a_lps = a_ps;

@@ -101,7 +101,8 @@ def bl_sum():
     return "\n".join(out)
 
 def snap(n=16):
-    return "\n".join(f"  f_ls{i} = f_dd{i} = lnT[{i}]; f_di{i} = 0;" for i in range(n))
+    # 1.2: la modulacion vuelve a su fase inicial (dos renders del mismo proyecto salen iguales)
+    return "\n".join(f"  f_ls{i} = f_dd{i} = lnT[{i}]; f_di{i} = 0; f_mc{i} = mcos[{i}]; f_ms{i} = msin[{i}];" for i in range(n))
 
 def num(x): return f"{x:g}"
 

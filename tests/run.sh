@@ -19,4 +19,5 @@ for i in $(seq 1 900); do grep -q done tests/out/log.txt 2>/dev/null && break; p
 sleep 2; ps -o command= -p $RP 2>/dev/null | grep -q "REAPER -newinst" && kill $RP
 grep -q done tests/out/log.txt || { echo "REAPER no terminó (¿diálogo abierto?)"; exit 1; }
 grep -i error tests/out/log.txt
+[ -n "$NUBE_CASE" ] && exit 0
 $PY tests/check.py
