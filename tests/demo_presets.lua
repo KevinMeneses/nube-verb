@@ -1,6 +1,6 @@
 -- Renders para escuchar presets (tandas). Corre en un REAPER PROPIO: tests/demo_presets.sh (nunca -nonewinst).
 -- tests/out/demo.txt: línea 1 = carpeta de salida; luego "N|fuente|nombre" (N = número de preset, 0 = seca;
--- fuente = archivo de tests/signals sin .wav). FX: tests/out/fx.txt.
+-- fuente = archivo de tests/signals sin .wav; "a+b" = a pasa por el FX, b suena seca en otra pista). FX: tests/out/fx.txt.
 -- Inserto: el FX va en la pista. Envío (Uso = Envío tras cargar el preset): la pista suena seca y manda a un bus con
 -- el FX a -8 dB, como en una mezcla.
 local ROOT = debug.getinfo(1, "S").source:match("^@(.*)/[^/]*$")
@@ -15,18 +15,24 @@ reaper.GetSetProjectInfo(0, "PROJECT_SRATE", 48000, true); reaper.GetSetProjectI
 reaper.SetCurrentBPM(0, 140, false)
 for _, l in ipairs(lines) do
   local n, src, name = l:match("^(%d+)|([^|]+)|(.+)$"); n = tonumber(n)
+  local main, bg = src:match("^([^+]+)%+?(.*)$")
   while reaper.CountTracks(0) > 0 do reaper.DeleteTrack(reaper.GetTrack(0, 0)) end
-  reaper.InsertTrackAtIndex(0, false); local tr = reaper.GetTrack(0, 0)
-  local item = reaper.AddMediaItemToTrack(tr); local take = reaper.AddTakeToMediaItem(item)
-  local s = reaper.PCM_Source_CreateFromFile(ROOT .. "/signals/" .. src .. ".wav"); reaper.SetMediaItemTake_Source(take, s)
-  reaper.SetMediaItemInfo_Value(item, "D_LENGTH", (reaper.GetMediaSourceLength(s))); reaper.UpdateItemInProject(item)
+  local function track_with(i, f)
+    reaper.InsertTrackAtIndex(i, false); local t = reaper.GetTrack(0, i)
+    local item = reaper.AddMediaItemToTrack(t); local take = reaper.AddTakeToMediaItem(item)
+    local s = reaper.PCM_Source_CreateFromFile(ROOT .. "/signals/" .. f .. ".wav"); reaper.SetMediaItemTake_Source(take, s)
+    reaper.SetMediaItemInfo_Value(item, "D_LENGTH", (reaper.GetMediaSourceLength(s))); reaper.UpdateItemInProject(item)
+    return t
+  end
+  local tr = track_with(0, main)
+  if bg ~= "" then track_with(1, bg) end
   local how = "seca"
   if n > 0 then
     local fx = reaper.TrackFX_AddByName(tr, FX, false, -1)
     reaper.TrackFX_SetParam(tr, fx, 30, n)
     if reaper.TrackFX_GetParam(tr, fx, 27) > 0.5 then   -- envío: el FX pasa a un bus
       reaper.TrackFX_Delete(tr, fx)
-      reaper.InsertTrackAtIndex(1, false); local bus = reaper.GetTrack(0, 1)
+      reaper.InsertTrackAtIndex(reaper.CountTracks(0), false); local bus = reaper.GetTrack(0, reaper.CountTracks(0) - 1)
       local b = reaper.TrackFX_AddByName(bus, FX, false, -1); reaper.TrackFX_SetParam(bus, b, 30, n)
       local snd = reaper.CreateTrackSend(tr, bus); reaper.SetTrackSendInfo_Value(tr, 0, snd, "D_VOL", 10 ^ (-8 / 20))
       how = "envio -8 dB"
