@@ -119,8 +119,11 @@ la reverb, chorus sobre la reverb y saturación de la seca + reverb juntas.
   anti-eses (−10 dB en las s, 0 dB en vocales), freeze, crecimiento (máximo de la cola a tiempo, misma energía),
   microsalas (−40 dB en < 70 ms), centro 0 (mono = silencio), paralelo (seca exacta), EQ de entrada, chorus,
   pegamento y los 105 presets (los cortos, sin cola). `tests/dev.sh` corre todo contra una copia del worktree.
-- `tests/ui_test.py` (+ `ui.py`, `ui_dump.lua`, `scroll.swift`, `reopen.sh`): pruebas de la interfaz con el mouse
-  (`cliclick`, 16 chequeos). `tests/reopen.sh` abre la demo; `tests/ui_close.lua` la cierra.
+- `tests/ui_run.sh` (+ `ui_test.py`, `ui.py`, `ui_server.lua`, `scroll.swift`, `winid.swift`): pruebas de la
+  interfaz con el mouse (`cliclick`, 28 chequeos: espacios, perillas, rueda, doble clic, las 4 pestañas con Centro,
+  Crecimiento, EQ, Chorus y Pegamento, Freeze, pre-delay a tempo, menú Uso, curva de decay, menú de presets por
+  categoría y flechas) en un REAPER propio que responde los parámetros por archivo. Mueve el mouse de verdad: no
+  tocar la Mac mientras corre. `tests/reopen.sh` abre la demo; `tests/ui_close.lua` la cierra.
 - `tests/perf.sh` (+ `perf.lua`): CPU en un REAPER propio. `tests/demo_presets.sh`: demos de presets con fuentes propias. `tests/demos.lua`: voz seca por 6 presets en `demos/`.
 - `tests/compara_voz_tonor.lua` + `.py`: compara la cadena de reverb de voz original con Nube Verb (RT por octava,
   inicio, espectro, nivel).
