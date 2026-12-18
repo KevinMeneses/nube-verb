@@ -109,3 +109,13 @@ g = np.zeros((int(5 * SR), 2)); st = chords(rh, [[-3, 0, 4, 7]], 0.6); g[:len(st
 amb("f_golpes", g)
 amb("f_aah", chords(smp("Vocal - Aah C4"), [[-12, -5, 0], [-15, -8, -3], [-19, -12, -7], [-17, -10, -5]], 2.0, 0.1))
 print("ok ambientes")
+
+# ---- cortas (tanda 5): 16 s del premaster de Nube baja (lo más fuerte, el coro) para los presets de master
+M = pathlib.Path.home() / "Music/ClaudeBeats/Mezcla/nube_baja_mezcla_premaster_nuevo.wav"
+if M.exists():
+    x, sr = sf.read(M, always_2d=True); assert sr == SR
+    e = np.array([np.mean(x[i:i + SR] ** 2) for i in range(0, len(x) - SR, SR)])
+    a = int(np.argmax(np.convolve(e, np.ones(16), "valid")))
+    y = x[a * SR:(a + 16) * SR].copy(); y[-SR:] *= np.linspace(1, 0, SR)[:, None]
+    sf.write(OUT / "f_mezcla.wav", np.concatenate([y, np.zeros((2 * SR, 2))]).astype(np.float32), SR, subtype="FLOAT")
+    print("ok f_mezcla (desde", a, "s)")

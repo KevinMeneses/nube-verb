@@ -36,6 +36,7 @@ slider29:0<-24,12,0.1>-Salida (dB)
 slider30:0<0,1,1{Alta (16 lineas),Eco (8 lineas)}>-Calidad
 //@GEN:SLIDER31@
 slider32:0<0,1000,1>-Crecimiento (ms; 0 = apagado)
+slider33:100<0,100,0.1>-Centro de la reverb (%; 0 = solo lados)
 
 in_pin:Entrada L
 in_pin:Entrada R
@@ -110,7 +111,8 @@ function sset(i, v)
   i == 25 ? ( slider25 = v; slider_automate(slider25); ) : i == 26 ? ( slider26 = v; slider_automate(slider26); ) :
   i == 27 ? ( slider27 = v; slider_automate(slider27); ) : i == 28 ? ( slider28 = v; slider_automate(slider28); ) :
   i == 29 ? ( slider29 = v; slider_automate(slider29); ) : i == 30 ? ( slider30 = v; slider_automate(slider30); ) :
-  i == 31 ? ( slider31 = v; slider_automate(slider31); ) : i == 32 ? ( slider32 = v; slider_automate(slider32); );
+  i == 31 ? ( slider31 = v; slider_automate(slider31); ) : i == 32 ? ( slider32 = v; slider_automate(slider32); ) :
+  i == 33 ? ( slider33 = v; slider_automate(slider33); );
 );
 
 // SVF trapezoidal (Simper), Butterworth: p = [g, k, a1, a2, a3], st = [ic1, ic2]. Devuelve el pasa-bajos; svf_hp = pasa-altos
@@ -248,7 +250,7 @@ function update_params() local(i, k, sz, L, Le, t, rt, ra, md, eramod)
   hpf_on = slider16 > 20.5; hpf_on ? set_svf(whp, slider16);
   t = min(slider17 < 19990 ? slider17 : 100000, slider26 == 2 ? 6500 : slider26 == 1 ? 11000 : 100000);
   lpf_on = t < 50000; lpf_on ? set_svf(wlp, t);
-  width = slider9 / 100;
+  width = slider9 / 100; center = slider33 / 100;
   // shimmer
   shim_on = slider24 > 0.05 && !freeze;
   shW = floor(0.05 * srate);
@@ -415,7 +417,7 @@ a_wL = a_tL * hs * WCAL + a_eL * erg_t;
 a_wR = a_tR * hs * WCAL + a_eR * erg_t;
 hpf_on ? ( svfx(a_wL, whp, wst); a_wL = svf_hp; svfx(a_wR, whp, wst + 2); a_wR = svf_hp; );
 lpf_on ? ( a_wL = svfx(a_wL, wlp, wst + 4); a_wR = svfx(a_wR, wlp, wst + 6); );
-a_m = (a_wL + a_wR) * 0.5; a_s = (a_wL - a_wR) * 0.5 * width;
+a_m = (a_wL + a_wR) * 0.5 * center; a_s = (a_wL - a_wR) * 0.5 * width;
 a_wL = a_m + a_s; a_wR = a_m - a_s;
 
 // ducking (baja la reverb mientras suena la entrada) y gate (la corta cuando la entrada se calla)
@@ -601,10 +603,11 @@ function ctl_info(id)
   id == 22 ? ( ci_s = 10; ci_a = 0; ci_b = 100; ci_l = 0; ci_d = 30; ci_p = 0.1; ) :
   id == 23 ? ( ci_s = 11; ci_a = 0.05; ci_b = 5; ci_l = 1; ci_d = 0.6; ci_p = 0.01; ) :
   id == 24 ? ( ci_s = 24; ci_a = 0; ci_b = 100; ci_l = 0; ci_d = 0; ci_p = 0.1; ) :
+  id == 26 ? ( ci_s = 33; ci_a = 0; ci_b = 100; ci_l = 0; ci_d = 100; ci_p = 0.1; ) :
   id == 25 ? ( ci_s = 32; ci_a = 0; ci_b = 1000; ci_l = 2; ci_d = 0; ci_p = 1; ) :
   ci_s = 0;
 );
-function is_knob(id) ( (id >= 1 && id <= 8) || (id >= 10 && id <= 25); );
+function is_knob(id) ( (id >= 1 && id <= 8) || (id >= 10 && id <= 26); );
 function ctl_get(id) local(v)
 (
   ctl_info(id); v = slider(ci_s);
@@ -696,6 +699,7 @@ function hint_for(id)
   id == 13 ? strcpy(#hint, "Cruce agudo: desde que frecuencia hacia arriba se aplica Agudos x. Mas bajo = reverb mas oscura.") :
   id == 14 ? strcpy(#hint, "Corte grave: quita graves de la reverb (no de la senal seca). 150-300 Hz en voz para que no embarre. 20 = apagado.") :
   id == 15 ? strcpy(#hint, "Corte agudo: quita agudos de la reverb. 6-10 kHz la vuelve mas suave y la manda atras. 20 kHz = apagado.") :
+  id == 26 ? strcpy(#hint, "Centro: cuanto de la reverb va al centro. 0% = solo los lados: abre el estereo y en mono desaparece (no ensucia la mezcla). Microsalas para anchura.") :
   id == 16 ? strcpy(#hint, "Anti-eses: baja las s y los agudos fuertes ANTES de entrar a la reverb (no toca la senal seca). 6-10 dB en voz.") :
   id == 17 ? strcpy(#hint, "Ducking: cuanto baja la reverb mientras suena la entrada. La voz queda clara y la reverb llena los silencios.") :
   id == 18 ? strcpy(#hint, "Umbral del ducking: sobre este nivel de entrada la reverb empieza a bajar.") :
@@ -1156,6 +1160,7 @@ tab == 0 ? (
   fmt_f(#s, slider16); knob(14, _kx, _ky, _kr, "Corte grave", slider16 > 20.5 ? #s : "Apagado", ctl_get(14), 0, 1); _kx += _ks;
   fmt_f(#s, slider17); knob(15, _kx, _ky, _kr, "Corte agudo", slider17 < 19990 ? #s : "Apagado", ctl_get(15), 0, 1); _kx += _ks + 10 * SC;
   sprintf(#s, "%.1f dB", slider18); knob(16, _kx, _ky, _kr, "Anti-eses", slider18 >= 0.05 ? #s : "Apagado", ctl_get(16), 0, 1); _kx += _ks;
+  sprintf(#s, "%d %%", floor(slider33 + 0.5)); knob(26, _kx, _ky, _kr, "Centro", slider33 >= 0.5 ? #s : "Solo lados", ctl_get(26), 0, 1); _kx += _ks;
 ) : tab == 1 ? (
   sprintf(#s, "%.1f dB", slider19); knob(17, _kx, _ky, _kr, "Ducking", slider19 >= 0.05 ? #s : "Apagado", ctl_get(17), 0, 1); _kx += _ks;
   sprintf(#s, "%.1f dB", slider21); knob(18, _kx, _ky, _kr, "Umbral", #s, ctl_get(18), 0, slider19 >= 0.05); _kx += _ks;

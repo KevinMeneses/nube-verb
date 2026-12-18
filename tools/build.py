@@ -147,6 +147,11 @@ def slider31():
 GEN = {"SLIDER31": slider31(), "PRESETS": presets_code(), "MENU": menu_code(), "BLLOAD": bl_load(), "BLSUM": bl_sum(), "SNAP": snap(), "ERLOAD": er_load(), "ERSUM": er_sum(), "LOAD": load(), "INIT": init(), "CTRL": ctrl(), "RENORM": renorm(), "DIFF": diff(),
        "READ16": read(16), "READ8": read(8), "WRITE16": write(16), "WRITE8": write(8)}
 txt = SRC.read_text()
+# cada slider que usan los presets tiene que estar en sset() (la 1.2 tuvo el 32 afuera: los presets no lo fijaban)
+_ss = txt[txt.index("function sset(i, v)"):]; _ss = _ss[:_ss.index("\n);")]
+_cub = {int(n) for n in re.findall(r"i == (\d+) \?", _ss)}
+_usa = set(DEF) | {k for _, it in LIB for _, prm in it for k in prm}
+assert _usa <= _cub, f"sset() no cubre los sliders {sorted(_usa - _cub)}"
 def sub(m):
     return GEN[m.group(1)]
 txt, k = re.subn(r"^[ \t]*//@GEN:(\w+)@[ \t]*$", sub, txt, flags=re.M)

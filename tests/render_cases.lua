@@ -64,6 +64,13 @@ local CASES = {
   {"grow0",       "impulse.wav",     W{[5] = 3}},
   {"grow500",     "impulse.wav",     W{[5] = 3, [32] = 500}},
   {"grow1000",    "impulse.wav",     W{[5] = 3, [32] = 1000}},
+  -- 1.2: microsalas (reverbs cortas): largo y comb filtering en mono
+  {"micro_placa",  "impulse.wav",    W{[1] = 0, [6] = 0, [5] = 0.1, [8] = 100, [7] = 80}},
+  {"micro_cuarto", "impulse.wav",    W{[1] = 1, [6] = 0, [5] = 0.1, [8] = 100, [7] = 80}},
+  {"micro_camara", "impulse.wav",    W{[1] = 2, [6] = 0, [5] = 0.1, [8] = 100, [7] = 80}},
+  {"micro_sala",   "impulse.wav",    W{[1] = 3, [6] = 0, [5] = 0.1, [8] = 100, [7] = 80}},
+  {"centro0",      "noise_burst.wav", W{[1] = 1, [6] = 20, [5] = 0.3, [8] = 100, [33] = 0}},
+  {"micro_cuarto_cola0", "impulse.wav", W{[1] = 1, [6] = 0, [5] = 0.1, [8] = 0, [7] = 80}},
   {"grow_preset", "impulse.wav",     {[31] = tonumber(rd("grow_preset.txt", "0"))}},
 }
 for m = 0, 5 do CASES[#CASES + 1] = {"mode" .. m, "impulse.wav", W{[1] = m, [8] = 50, [7] = 80}} end

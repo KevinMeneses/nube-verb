@@ -12,10 +12,10 @@ ALIAS = dict(
     esp=1, mix=2, pre=3, presync=4, decay=5, size=6, diff=7, er=8, width=9, mod=10, modhz=11,
     lowx=12, lowf=13, highx=14, highf=15, lc=16, hc=17, deess=18, duck=19, duckrel=20, duckthr=21,
     gate=22, hold=23, shim=24, shimint=25, era=26, freeze=27, envio=28, out=29,
-    grow=32,   # 1.2: crecimiento (ms)
+    grow=32, center=33,   # 1.2: crecimiento (ms), centro de la reverb (%)
 )
 # lo que load_preset pone antes de cada preset
-DEF = {1: 3, 2: 25, 3: 20, 4: 0, 5: 2, 6: 50, 7: 80, 8: 50, 9: 100, 10: 30, 11: 0.6, 12: 1, 13: 250, 14: 0.5, 15: 4000, 16: 20, 17: 20000, 18: 0, 19: 0, 20: 300, 21: -30, 22: -80, 23: 200, 24: 0, 25: 0, 26: 0, 27: 0, 29: 0, 32: 0}
+DEF = {1: 3, 2: 25, 3: 20, 4: 0, 5: 2, 6: 50, 7: 80, 8: 50, 9: 100, 10: 30, 11: 0.6, 12: 1, 13: 250, 14: 0.5, 15: 4000, 16: 20, 17: 20000, 18: 0, 19: 0, 20: 300, 21: -30, 22: -80, 23: 200, 24: 0, 25: 0, 26: 0, 27: 0, 29: 0, 32: 0, 33: 100}
 
 
 def P(name, **kw):
@@ -97,6 +97,22 @@ LIB = [
         P('Plucks - Nube lejana (1/8)', esp=NUBE, mix=28, pre=0, presync=7, decay=3.5, size=70, diff=92, er=0, width=180, mod=55, lowx=0.6, lowf=300, highx=0.5, highf=4500, lc=300, hc=9000),
         P('Campanas - catedral', esp=CATEDRAL, mix=26, pre=40, decay=5, size=70, diff=88, er=30, width=160, mod=40, lowx=0.8, highx=0.5, highf=4500, lc=250, hc=10000),
         P('Melodia trap - sala oscura (ducking)', esp=SALA, mix=24, pre=20, decay=2.5, size=60, diff=88, er=20, width=160, mod=45, lowx=0.6, lowf=300, highx=0.4, highf=3500, lc=280, hc=6000, duck=10, duckrel=400),
+    ]),
+    # 1.2, tanda 5: reverbs cortas (Slatin: profundidad, anchura y pegamento; microsalas < 100-200 ms con graves
+    # cortados; en master, ambiencia filtrada). Centro 0 = solo lados: en mono la reverb desaparece.
+    ('Cortas (profundidad y anchura)', [
+        P('Master - ambiencia oscura filtrada', esp=CUARTO, mix=6, pre=0, decay=0.4, size=30, diff=80, er=80, width=110, mod=20, lowx=0.6, highx=0.4, highf=3500, lc=300, hc=4500),
+        P('Master - pegamento sutil', esp=CAMARA, mix=5, pre=15, decay=0.3, size=25, diff=80, er=70, width=110, mod=15, lowx=0.6, highx=0.6, highf=5000, lc=350, hc=9000),
+        P('Master - microsala de anchura (solo lados)', esp=CUARTO, mix=8, pre=0, decay=0.1, size=0, diff=80, er=100, width=150, mod=0, lowx=0.5, lc=300, hc=12000, center=0),
+        P('Master - aire corto', esp=PLACA, mix=4, pre=10, decay=0.35, size=20, diff=90, er=30, width=130, mod=20, lowx=0.5, highx=1, highf=6000, lc=1000, hc=20000),
+        P('Voz - microsala de profundidad (envio)', esp=CUARTO, mix=100, pre=0, decay=0.2, size=10, diff=80, er=90, width=120, mod=15, lowx=0.5, highx=0.6, highf=5000, lc=250, hc=9000, deess=8, envio=1, out=-6),
+        P('Voz - anchura transparente (solo lados)', esp=CUARTO, mix=12, pre=0, decay=0.1, size=0, diff=80, er=100, width=160, mod=0, lowx=0.5, lc=300, hc=12000, deess=6, center=0),
+        P('Bateria - sala en paralelo (envio)', esp=CUARTO, mix=100, pre=0, decay=0.45, size=45, diff=78, er=85, width=130, mod=10, lowx=0.5, highx=0.6, highf=5000, lc=200, hc=8000, envio=1, out=-4),
+        P('Bateria - microsala de pegamento', esp=CAMARA, mix=8, pre=0, decay=0.2, size=15, diff=80, er=90, width=120, mod=0, lowx=0.5, highx=0.7, highf=6000, lc=250, hc=11000),
+        P('Synths - anchura sin barro (solo lados)', esp=CAMARA, mix=15, pre=0, decay=0.15, size=5, diff=80, er=100, width=170, mod=0, lowx=0.5, lc=300, hc=12000, center=0),
+        P('Synths y pads - profundidad corta', esp=SALA, mix=12, pre=10, decay=0.5, size=20, diff=85, er=60, width=140, mod=25, lowx=0.5, highx=0.55, highf=5000, lc=250, hc=8000),
+        P('Keys - cuarto chico de estudio', esp=CUARTO, mix=12, pre=0, decay=0.3, size=25, diff=78, er=80, width=120, mod=15, lowx=0.6, highx=0.65, highf=6000, lc=200, hc=11000),
+        P('Guitarra y coros - doble corto (lados)', esp=PLACA, mix=14, pre=0, decay=0.25, size=10, diff=85, er=60, width=180, mod=40, modhz=1, lowx=0.5, highx=0.7, highf=6000, lc=300, hc=12000, center=20),
     ]),
     ('Ambientes y efectos', [
         P('Pads infinitos (Nube)', esp=NUBE, mix=40, pre=40, decay=12, size=80, diff=90, er=10, width=150, mod=60, modhz=0.3, highx=0.4, lc=200),

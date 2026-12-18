@@ -124,6 +124,11 @@ for name in ("grow500", "grow1000"):
 _, e = env_peak("grow1000"); inrange("grow1000: sube de a poco (0.25 s vs máximo, dB)", e[12] - max(e), -40, -6)
 _, e = env_peak("grow_preset"); e = [-300] * 7 + e[7:]          # sin el impulso seco (0.1 s; el preset es inserto)
 inrange("preset con crecimiento 1 s: máximo de la cola (s)", (int(np.argmax(e)) + 0.5) * 0.02, 0.8, 1.5)
+# 1.2: microsalas y centro
+for m in ("placa", "cuarto", "camara", "sala"):
+    x = load(f"micro_{m}")[int(0.1 * SR):int(1.1 * SR)]; e = (x ** 2).sum(axis=1); c = np.cumsum(e[::-1])[::-1] / e.sum()
+    inrange(f"microsala {m}: -40 dB de energía (ms)", np.argmax(c < 1e-4) / SR * 1000, 10, 150)
+x = load("centro0"); inrange("centro 0 %: en mono la reverb desaparece (dB vs L)", rms(x.sum(axis=1)) - rms(x[:, 0]), -300, -60)
 N = int(open(D / "npresets.txt").read())
 for p in range(1, N + 1):
     x = load(f"preset{p}"); inrange(f"preset {p}: cola audible tras la ráfaga", lv(x, 2.6, 2.8), -80, -10)
