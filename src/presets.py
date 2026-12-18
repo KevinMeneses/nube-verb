@@ -12,10 +12,10 @@ ALIAS = dict(
     esp=1, mix=2, pre=3, presync=4, decay=5, size=6, diff=7, er=8, width=9, mod=10, modhz=11,
     lowx=12, lowf=13, highx=14, highf=15, lc=16, hc=17, deess=18, duck=19, duckrel=20, duckthr=21,
     gate=22, hold=23, shim=24, shimint=25, era=26, freeze=27, envio=28, uso=28, out=29,
-    grow=32, center=33, eqf=34, eqg=35, eqq=36, chorus=37,   # 1.2: crecimiento (ms), centro de la reverb (%)
+    grow=32, center=33, eqf=34, eqg=35, eqq=36, chorus=37, glue=38,   # 1.2: crecimiento (ms), centro de la reverb (%)
 )
 # lo que load_preset pone antes de cada preset
-DEF = {1: 3, 2: 25, 3: 20, 4: 0, 5: 2, 6: 50, 7: 80, 8: 50, 9: 100, 10: 30, 11: 0.6, 12: 1, 13: 250, 14: 0.5, 15: 4000, 16: 20, 17: 20000, 18: 0, 19: 0, 20: 300, 21: -30, 22: -80, 23: 200, 24: 0, 25: 0, 26: 0, 27: 0, 29: 0, 32: 0, 33: 100, 34: 1000, 35: 0, 36: 1, 37: 0}
+DEF = {1: 3, 2: 25, 3: 20, 4: 0, 5: 2, 6: 50, 7: 80, 8: 50, 9: 100, 10: 30, 11: 0.6, 12: 1, 13: 250, 14: 0.5, 15: 4000, 16: 20, 17: 20000, 18: 0, 19: 0, 20: 300, 21: -30, 22: -80, 23: 200, 24: 0, 25: 0, 26: 0, 27: 0, 29: 0, 32: 0, 33: 100, 34: 1000, 35: 0, 36: 1, 37: 0, 38: 0}
 
 
 def P(name, **kw):
@@ -117,6 +117,8 @@ LIB = [
         P('Snare - cuerpo calido', esp=CUARTO, uso=2, mix=18, pre=0, decay=0.25, size=20, diff=80, er=85, width=120, mod=10, lowx=0.7, highx=0.5, highf=4000, lc=120, hc=5000, eqf=250, eqg=5, eqq=0.8),
         P('Synths - anchura sin barro (solo lados)', esp=CAMARA, uso=2, mix=15, pre=0, decay=0.15, size=5, diff=80, er=100, width=170, mod=0, lowx=0.5, lc=300, hc=12000, center=0, chorus=30),
         P('Synths y pads - corta con chorus', esp=SALA, uso=2, mix=16, pre=10, decay=0.5, size=20, diff=85, er=60, width=150, mod=20, lowx=0.5, highx=0.55, highf=5000, lc=250, hc=8000, chorus=60),
+        P('Synths y pads - capas pegadas', esp=SALA, uso=2, mix=18, pre=10, decay=0.5, size=20, diff=85, er=60, width=150, mod=20, lowx=0.5, highx=0.55, highf=5000, lc=250, hc=8000, chorus=60, glue=35),
+        P('Bateria - sala pegada', esp=CUARTO, uso=2, mix=16, pre=0, decay=0.4, size=40, diff=78, er=85, width=130, mod=10, lowx=0.5, highx=0.6, highf=5000, lc=200, hc=9000, eqf=900, eqg=-6, eqq=1.5, glue=30),
         P('Keys - cuarto chico de estudio', esp=CUARTO, uso=2, mix=12, pre=0, decay=0.3, size=25, diff=78, er=80, width=120, mod=15, lowx=0.6, highx=0.65, highf=6000, lc=200, hc=11000),
         P('Guitarra y coros - doble corto (lados)', esp=PLACA, uso=2, mix=14, pre=0, decay=0.25, size=10, diff=85, er=60, width=180, mod=20, lowx=0.5, highx=0.7, highf=6000, lc=300, hc=12000, center=20, chorus=45),
     ]),

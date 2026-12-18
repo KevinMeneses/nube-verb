@@ -77,6 +77,7 @@ local CASES = {
   {"color0",       "noise_burst.wav", W{[5] = 1}},
   {"eq_m18",       "noise_burst.wav", W{[5] = 1, [34] = 1000, [35] = -18, [36] = 2}},
   {"chorus100",    "noise_burst.wav", W{[5] = 1, [37] = 100}},
+  {"pegamento100", "sine1k.wav",      {[2] = 0, [38] = 100}},
   {"grow_preset", "impulse.wav",     {[31] = tonumber(rd("grow_preset.txt", "0"))}},
 }
 for m = 0, 5 do CASES[#CASES + 1] = {"mode" .. m, "impulse.wav", W{[1] = m, [8] = 50, [7] = 80}} end

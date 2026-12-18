@@ -140,6 +140,13 @@ inrange("EQ -18 dB en 1 kHz: no toca 4-6 kHz (dB)", rms(band(cq, 4000, 6000)) - 
 ch = load("chorus100")
 inrange("chorus 100 %: energía parecida (dB)", rms(ch) - rms(c0), -2.5, 1)
 inrange("chorus 100 %: cambia la reverb (diferencia, dB)", rms(ch - c0) - rms(c0), -12, 3)
+def armonicos(x):
+    x = x[int(0.2 * SR):int(0.7 * SR), 0] * np.hanning(int(0.5 * SR)); X = np.abs(np.fft.rfft(x))
+    k = lambda f: X[int(f * 0.5) - 3:int(f * 0.5) + 4].max()
+    return db(max(k(2000), k(3000)) / k(1000))
+inrange("sin pegamento: sin armónicos (dB vs 1 kHz)", armonicos(load("mix0")), -400, -90)
+inrange("pegamento 100 %: agrega armónicos (dB vs 1 kHz)", armonicos(load("pegamento100")), -60, -15)
+inrange("pegamento 100 %: el nivel casi no cambia (dB)", rms(load("pegamento100")[int(0.2 * SR):int(0.7 * SR)]) - rms(load("mix0")[int(0.2 * SR):int(0.7 * SR)]), -2, 0.5)
 N = int(open(D / "npresets.txt").read())
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent / "src")); from presets import LIB
 CAT = [c for c, i in LIB for _ in i]

@@ -41,6 +41,7 @@ slider34:1000<100,10000,1:log=1000>-EQ de entrada frecuencia (Hz)
 slider35:0<-18,12,0.1>-EQ de entrada ganancia (dB; 0 = apagado)
 slider36:1<0.3,8,0.01:log=1>-EQ de entrada Q
 slider37:0<0,100,0.1>-Chorus de la reverb (%)
+slider38:0<0,100,0.1>-Pegamento (%; saturacion de seca + reverb juntas)
 
 in_pin:Entrada L
 in_pin:Entrada R
@@ -119,7 +120,7 @@ function sset(i, v)
   i == 31 ? ( slider31 = v; slider_automate(slider31); ) : i == 32 ? ( slider32 = v; slider_automate(slider32); ) :
   i == 33 ? ( slider33 = v; slider_automate(slider33); ) : i == 34 ? ( slider34 = v; slider_automate(slider34); ) :
   i == 35 ? ( slider35 = v; slider_automate(slider35); ) : i == 36 ? ( slider36 = v; slider_automate(slider36); ) :
-  i == 37 ? ( slider37 = v; slider_automate(slider37); );
+  i == 37 ? ( slider37 = v; slider_automate(slider37); ) : i == 38 ? ( slider38 = v; slider_automate(slider38); );
 );
 
 // SVF trapezoidal (Simper), Butterworth: p = [g, k, a1, a2, a3], st = [ic1, ic2]. Devuelve el pasa-bajos; svf_hp = pasa-altos
@@ -269,6 +270,10 @@ function update_params() local(i, k, sz, L, Le, t, rt, ra, md, eramod)
   // chorus de la reverb: dos retardos cortos modulados en cuadratura, solo sobre la parte humeda
   ch_on = slider37 >= 0.05; ch_amt = slider37 / 100;
   ch_gd = 1 - 0.3 * ch_amt; ch_gc = 0.7 * ch_amt;
+  // pegamento: saturacion suave tipo cinta sobre seca + reverb juntas (ganancia 1 en senal baja, algo de par)
+  gl_on = slider38 >= 0.05; gl_k = 2; gl_b = 0.15 * slider38 / 100; gl_m = 0.6 * slider38 / 100;
+  gl_tb = (exp(2 * gl_b) - 1) / (exp(2 * gl_b) + 1); gl_n = 1 / (gl_k * (1 - gl_tb * gl_tb));
+  gl_dc = 1 - exp(-2 * $pi * 5 / srate);
   ch_inc = 0.8 / srate; ch_base = 0.012 * srate; ch_dep = 0.004 * srate;
   // shimmer
   shim_on = slider24 > 0.05 && !freeze;
@@ -470,8 +475,14 @@ gate_on ? (
   a_dkx = a_dkr - 20 * log10(a_gg + 0.000001);
 ) : a_dkx = 0;
 
-spl0 = (a_inL * a_dg + a_wL * a_wg) * a_og;
-spl1 = (a_inR * a_dg + a_wR * a_wg) * a_og;
+spl0 = a_inL * a_dg + a_wL * a_wg;
+spl1 = a_inR * a_dg + a_wR * a_wg;
+gl_on ? (
+  a_t = exp(2 * (gl_k * spl0 + gl_b)); spl0 += (((a_t - 1) / (a_t + 1) - gl_tb) * gl_n - spl0) * gl_m;
+  a_t = exp(2 * (gl_k * spl1 + gl_b)); spl1 += (((a_t - 1) / (a_t + 1) - gl_tb) * gl_n - spl1) * gl_m;
+  a_gdL += (spl0 - a_gdL) * gl_dc; a_gdR += (spl1 - a_gdR) * gl_dc; spl0 -= a_gdL; spl1 -= a_gdR;
+) : a_gdL = a_gdR = 0;
+spl0 *= a_og; spl1 *= a_og;
 
 // medidores, historial y analizador
 anaBuf[anawp] = (a_wL + a_wR) * 0.5; (anawp += 1) >= ANAN ? anawp = 0;
@@ -641,11 +652,12 @@ function ctl_info(id)
   id == 27 ? ( ci_s = 34; ci_a = 100; ci_b = 10000; ci_l = 1; ci_d = 1000; ci_p = 1; ) :
   id == 28 ? ( ci_s = 35; ci_a = -18; ci_b = 12; ci_l = 0; ci_d = 0; ci_p = 0.1; ) :
   id == 29 ? ( ci_s = 36; ci_a = 0.3; ci_b = 8; ci_l = 1; ci_d = 1; ci_p = 0.01; ) :
+  id == 38 ? ( ci_s = 38; ci_a = 0; ci_b = 100; ci_l = 0; ci_d = 0; ci_p = 0.1; ) :
   id == 37 ? ( ci_s = 37; ci_a = 0; ci_b = 100; ci_l = 0; ci_d = 0; ci_p = 0.1; ) :
   id == 25 ? ( ci_s = 32; ci_a = 0; ci_b = 1000; ci_l = 2; ci_d = 0; ci_p = 1; ) :
   ci_s = 0;
 );
-function is_knob(id) ( (id >= 1 && id <= 8) || (id >= 10 && id <= 29) || id == 37; );
+function is_knob(id) ( (id >= 1 && id <= 8) || (id >= 10 && id <= 29) || id == 37 || id == 38; );
 function ctl_get(id) local(v)
 (
   ctl_info(id); v = slider(ci_s);
@@ -717,7 +729,7 @@ function tab_desc(t, line)
   ) : t == 1 ? (
     line == 0 ? "Ducking: la reverb baja mientras cantas y" : line == 1 ? "sube en los silencios (voz clara y grande)." : line == 2 ? "Gate: corta la cola cuando la entrada se calla" : "despues del hold (snare de los 80).";
   ) : t == 3 ? (
-    line == 0 ? "EQ de entrada: cambia lo que ENTRA a la reverb" : line == 1 ? "(la seca no se toca). Baja con una campana lo que" : line == 2 ? "resuena feo o sube presencia. Chorus: abre y" : "engorda la reverb sin tocar la seca.";
+    line == 0 ? "EQ de entrada: cambia lo que ENTRA a la reverb" : line == 1 ? "(la seca no se toca). Baja con una campana lo que" : line == 2 ? "resuena feo o sube presencia. Chorus: engorda" : "la reverb. Pegamento: seca y reverb, un solo sonido.";
   ) : (
     line == 0 ? "Modulacion: mueve la cola (coro suave), le quita" : line == 1 ? "lo metalico. Crecimiento: la cola sube como una ola." : line == 2 ? "Shimmer: la cola se repite subiendo de tono" : "(octava, quinta...). Celestial en pads.";
   );
@@ -758,6 +770,7 @@ function hint_for(id)
   id == 28 ? strcpy(#hint, "EQ de entrada, ganancia: baja (o sube) esa zona en lo que entra a la reverb; la seca no cambia. 0 = apagado.") :
   id == 29 ? strcpy(#hint, "EQ de entrada, Q: alto = campana estrecha (muesca), bajo = ancha y suave.") :
   id == 37 ? strcpy(#hint, "Chorus de la reverb: duplica y desafina un poco solo la parte humeda. Mas ancha y gruesa; la seca queda igual.") :
+  id == 38 ? strcpy(#hint, "Pegamento: satura suave (tipo cinta) la seca y la reverb juntas. Comparten armonicos y suenan como un solo sonido. 20-40 % es sutil.") :
   id == 35 ? strcpy(#hint, "Preset anterior.") :
   id == 36 ? strcpy(#hint, "Preset siguiente.") :
   id == 34 ? strcpy(#hint, "Intervalo del shimmer: cuanto sube (o baja) el tono cada vuelta de la cola.") :
@@ -1190,7 +1203,7 @@ loop(4,
   fnt(5); _on ? gfx_set(0.95, 0.96, 0.98, 1) : gfx_set(0.62, 0.65, 0.72, 1);
   text_l(_k == 0 ? "TONO" : _k == 1 ? "DINAMICA" : _k == 2 ? "MOVIMIENTO" : "COLOR", 26 * SC, _yy, 19 * SC);
   // punto si hay algo encendido en la pestana
-  _act = _k == 0 ? (slider18 >= 0.05 || slider16 > 20.5 || slider17 < 19990) : _k == 1 ? (slider19 >= 0.05 || slider22 > -79.95) : _k == 2 ? (slider24 > 0.05 || slider32 >= 0.5) : (abs(slider35) >= 0.05 || slider37 >= 0.05);
+  _act = _k == 0 ? (slider18 >= 0.05 || slider16 > 20.5 || slider17 < 19990) : _k == 1 ? (slider19 >= 0.05 || slider22 > -79.95) : _k == 2 ? (slider24 > 0.05 || slider32 >= 0.5) : (abs(slider35) >= 0.05 || slider37 >= 0.05 || slider38 >= 0.05);
   _act ? ( acc(1); gfx_circle(14 * SC + 100 * SC, _yy + 9.5 * SC, 3 * SC, 1, 1); );
   hit_add(14 * SC, _yy, 112 * SC, 19 * SC, 52 + _k);
   _k += 1;
@@ -1222,6 +1235,7 @@ tab == 0 ? (
   sprintf(#s, "%+.1f dB", slider35); knob(28, _kx, _ky, _kr, "EQ ganancia", abs(slider35) >= 0.05 ? #s : "Apagado", ctl_get(28), 1, 1); _kx += _ks;
   sprintf(#s, "%.2f", slider36); knob(29, _kx, _ky, _kr, "EQ Q", #s, ctl_get(29), 0, abs(slider35) >= 0.05); _kx += _ks + 20 * SC;
   sprintf(#s, "%d %%", floor(slider37 + 0.5)); knob(37, _kx, _ky, _kr, "Chorus", slider37 >= 0.05 ? #s : "Apagado", ctl_get(37), 0, 1); _kx += _ks;
+  sprintf(#s, "%d %%", floor(slider38 + 0.5)); knob(38, _kx, _ky, _kr, "Pegamento", slider38 >= 0.05 ? #s : "Apagado", ctl_get(38), 0, 1); _kx += _ks;
 ) : (
   sprintf(#s, "%d %%", floor(slider10 + 0.5)); knob(22, _kx, _ky, _kr, "Modulacion", slider10 >= 0.5 ? #s : "Apagada", ctl_get(22), 0, 1); _kx += _ks;
   sprintf(#s, "%.2f Hz", slider11); knob(23, _kx, _ky, _kr, "Velocidad", #s, ctl_get(23), 0, slider10 >= 0.5); _kx += _ks + 20 * SC;
