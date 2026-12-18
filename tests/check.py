@@ -129,8 +129,24 @@ for m in ("placa", "cuarto", "camara", "sala"):
     x = load(f"micro_{m}")[int(0.1 * SR):int(1.1 * SR)]; e = (x ** 2).sum(axis=1); c = np.cumsum(e[::-1])[::-1] / e.sum()
     inrange(f"microsala {m}: -40 dB de energía (ms)", np.argmax(c < 1e-4) / SR * 1000, 10, 150)
 x = load("centro0"); inrange("centro 0 %: en mono la reverb desaparece (dB vs L)", rms(x.sum(axis=1)) - rms(x[:, 0]), -300, -60)
+# 1.2: Paralelo, EQ de entrada, chorus
+x = load("paralelo50")[int(0.1 * SR):int(0.45 * SR)]; r = src("sine1k")[int(0.1 * SR):int(0.45 * SR)]
+scalar("paralelo 50 %: la seca queda entera (dB)", rms(x) - rms(r), 0, 0.05)
+x = load("mix50")[int(0.1 * SR):int(0.45 * SR)]
+scalar("inserto 50 %: la seca baja 3 dB (dB)", rms(x) - rms(r), -3.01, 0.05)
+c0, cq = load("color0"), load("eq_m18")
+inrange("EQ -18 dB en 1 kHz: baja esa zona de la reverb (dB)", rms(band(cq, 900, 1100)) - rms(band(c0, 900, 1100)), -20, -10)
+inrange("EQ -18 dB en 1 kHz: no toca 4-6 kHz (dB)", rms(band(cq, 4000, 6000)) - rms(band(c0, 4000, 6000)), -1, 1)
+ch = load("chorus100")
+inrange("chorus 100 %: energía parecida (dB)", rms(ch) - rms(c0), -2.5, 1)
+inrange("chorus 100 %: cambia la reverb (diferencia, dB)", rms(ch - c0) - rms(c0), -12, 3)
 N = int(open(D / "npresets.txt").read())
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent / "src")); from presets import LIB
+CAT = [c for c, i in LIB for _ in i]
 for p in range(1, N + 1):
-    x = load(f"preset{p}"); inrange(f"preset {p}: cola audible tras la ráfaga", lv(x, 2.6, 2.8), -80, -10)
+    x = load(f"preset{p}")
+    if CAT[p - 1] and CAT[p - 1].startswith("Cortas"):   # reverbs cortas: la cola tiene que haberse ido
+        inrange(f"preset {p} (corta): sin cola tras la ráfaga", lv(x, 2.6, 2.8), -400, -45)
+    else: inrange(f"preset {p}: cola audible tras la ráfaga", lv(x, 2.6, 2.8), -80, -10)
 print("\nFALLAS:", fails)
 sys.exit(1 if fails else 0)

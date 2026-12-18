@@ -11,7 +11,8 @@ local function log(...) local t = {} for _, v in ipairs({...}) do t[#t+1] = tost
 
 -- slider N (1..31) = parámetro N-1. Los sliders con forma :log=mid van normalizados 0..1
 local LOGP = {[5] = {0.1, 20, 2}, [11] = {0.05, 5, 0.6}, [12] = {0.25, 4, 1}, [13] = {50, 1000, 250}, [14] = {0.1, 2, 0.5},
-              [15] = {1000, 16000, 4000}, [16] = {20, 1000, 150}, [17] = {1000, 20000, 5000}, [20] = {50, 2000, 300}}
+              [15] = {1000, 16000, 4000}, [16] = {20, 1000, 150}, [17] = {1000, 20000, 5000}, [20] = {50, 2000, 300},
+              [34] = {100, 10000, 1000}, [36] = {0.3, 8, 1}}
 local function to_norm(s, v)
   local mn, mx, mid = table.unpack(LOGP[s])
   local sr = (mx - mn) / (mid - mn) - 1; local r = sr * sr
@@ -71,6 +72,11 @@ local CASES = {
   {"micro_sala",   "impulse.wav",    W{[1] = 3, [6] = 0, [5] = 0.1, [8] = 100, [7] = 80}},
   {"centro0",      "noise_burst.wav", W{[1] = 1, [6] = 20, [5] = 0.3, [8] = 100, [33] = 0}},
   {"micro_cuarto_cola0", "impulse.wav", W{[1] = 1, [6] = 0, [5] = 0.1, [8] = 0, [7] = 80}},
+  -- 1.2: Paralelo (seca intacta), EQ de entrada y chorus de la reverb
+  {"paralelo50",   "sine1k.wav",      {[28] = 2, [2] = 50, [3] = 500}},
+  {"color0",       "noise_burst.wav", W{[5] = 1}},
+  {"eq_m18",       "noise_burst.wav", W{[5] = 1, [34] = 1000, [35] = -18, [36] = 2}},
+  {"chorus100",    "noise_burst.wav", W{[5] = 1, [37] = 100}},
   {"grow_preset", "impulse.wav",     {[31] = tonumber(rd("grow_preset.txt", "0"))}},
 }
 for m = 0, 5 do CASES[#CASES + 1] = {"mode" .. m, "impulse.wav", W{[1] = m, [8] = 50, [7] = 80}} end

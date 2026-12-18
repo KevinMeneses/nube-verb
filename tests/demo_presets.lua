@@ -30,7 +30,7 @@ for _, l in ipairs(lines) do
   if n > 0 then
     local fx = reaper.TrackFX_AddByName(tr, FX, false, -1)
     reaper.TrackFX_SetParam(tr, fx, 30, n)
-    if reaper.TrackFX_GetParam(tr, fx, 27) > 0.5 then   -- envío: el FX pasa a un bus
+    if math.abs(reaper.TrackFX_GetParam(tr, fx, 27) - 1) < 0.5 then   -- envío (Paralelo = 2 queda en la pista): el FX pasa a un bus
       reaper.TrackFX_Delete(tr, fx)
       reaper.InsertTrackAtIndex(reaper.CountTracks(0), false); local bus = reaper.GetTrack(0, reaper.CountTracks(0) - 1)
       local b = reaper.TrackFX_AddByName(bus, FX, false, -1); reaper.TrackFX_SetParam(bus, b, 30, n)
