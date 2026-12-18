@@ -9,6 +9,8 @@ mkdir -p tests/out
 [ -f tests/signals/impulse.wav ] || $PY tests/make_signals.py
 echo "${NUBE_FX:-JS:Nube Verb/nube_verb.jsfx}" > tests/out/fx.txt
 python3 -c "import sys; sys.path.insert(0, 'src'); from presets import LIB; print(sum(len(i) for c, i in LIB))" > tests/out/npresets.txt
+# preset con crecimiento: prueba que load_preset fija el slider 32 (sset)
+python3 -c "import sys; sys.path.insert(0, 'src'); from presets import LIB; n = [x for c, i in LIB for x, _ in i]; print(n.index('Swell - golpe que florece (1 s)') + 1)" > tests/out/grow_preset.txt
 rm -f tests/out/log.txt
 until mkdir /tmp/nube-reaper.lock 2>/dev/null; do sleep 5; done
 trap 'rmdir /tmp/nube-reaper.lock 2>/dev/null' EXIT

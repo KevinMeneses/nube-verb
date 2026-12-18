@@ -110,7 +110,7 @@ function sset(i, v)
   i == 25 ? ( slider25 = v; slider_automate(slider25); ) : i == 26 ? ( slider26 = v; slider_automate(slider26); ) :
   i == 27 ? ( slider27 = v; slider_automate(slider27); ) : i == 28 ? ( slider28 = v; slider_automate(slider28); ) :
   i == 29 ? ( slider29 = v; slider_automate(slider29); ) : i == 30 ? ( slider30 = v; slider_automate(slider30); ) :
-  i == 31 ? ( slider31 = v; slider_automate(slider31); );
+  i == 31 ? ( slider31 = v; slider_automate(slider31); ) : i == 32 ? ( slider32 = v; slider_automate(slider32); );
 );
 
 // SVF trapezoidal (Simper), Butterworth: p = [g, k, a1, a2, a3], st = [ic1, ic2]. Devuelve el pasa-bajos; svf_hp = pasa-altos

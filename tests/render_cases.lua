@@ -64,6 +64,7 @@ local CASES = {
   {"grow0",       "impulse.wav",     W{[5] = 3}},
   {"grow500",     "impulse.wav",     W{[5] = 3, [32] = 500}},
   {"grow1000",    "impulse.wav",     W{[5] = 3, [32] = 1000}},
+  {"grow_preset", "impulse.wav",     {[31] = tonumber(rd("grow_preset.txt", "0"))}},
 }
 for m = 0, 5 do CASES[#CASES + 1] = {"mode" .. m, "impulse.wav", W{[1] = m, [8] = 50, [7] = 80}} end
 for p = 1, NPRESETS do CASES[#CASES + 1] = {"preset" .. p, "noise_burst.wav", {[31] = p}} end
