@@ -1,14 +1,18 @@
 -- Carga Nube Verb en una pestaña nueva, renderiza cada caso y cierra la pestaña.
--- Uso: REAPER -nonewinst tests/render_cases.lua   (escribe tests/out/*.wav y tests/out/log.txt)
+-- Uso: tests/run.sh (REAPER propio; escribe tests/out/*.wav y tests/out/log.txt). FX: tests/out/fx.txt
 local ROOT = debug.getinfo(1, "S").source:match("^@(.*)/[^/]*$")
 local OUT = ROOT .. "/out"
 os.execute('mkdir -p "' .. OUT .. '"')
 local logf = io.open(OUT .. "/log.txt", "w")
+local function rd(f, d) local h = io.open(OUT .. "/" .. f); if not h then return d end local v = h:read("l"); h:close(); return v or d end
+local FX = rd("fx.txt", "JS:Nube Verb/nube_verb.jsfx")
+local NPRESETS = tonumber(rd("npresets.txt", "27"))
 local function log(...) local t = {} for _, v in ipairs({...}) do t[#t+1] = tostring(v) end logf:write(table.concat(t, " "), "\n") logf:flush() end
 
 -- slider N (1..31) = parámetro N-1. Los sliders con forma :log=mid van normalizados 0..1
 local LOGP = {[5] = {0.1, 20, 2}, [11] = {0.05, 5, 0.6}, [12] = {0.25, 4, 1}, [13] = {50, 1000, 250}, [14] = {0.1, 2, 0.5},
-              [15] = {1000, 16000, 4000}, [16] = {20, 1000, 150}, [17] = {1000, 20000, 5000}, [20] = {50, 2000, 300}}
+              [15] = {1000, 16000, 4000}, [16] = {20, 1000, 150}, [17] = {1000, 20000, 5000}, [20] = {50, 2000, 300},
+              [34] = {100, 10000, 1000}, [36] = {0.3, 8, 1}}
 local function to_norm(s, v)
   local mn, mx, mid = table.unpack(LOGP[s])
   local sr = (mx - mn) / (mid - mn) - 1; local r = sr * sr
@@ -57,9 +61,27 @@ local CASES = {
   {"freeze",      "noise_burst.wav", W{[5] = 2}, {27, 1.5, 1}},
   {"big_mod_max", "impulse.wav",     W{[5] = 20, [6] = 100, [1] = 4, [10] = 100, [11] = 5, [12] = 4, [14] = 2}},
   {"tiny",        "impulse.wav",     W{[5] = 0.1, [6] = 0, [1] = 1}},
+  -- 1.2: crecimiento
+  {"grow0",       "impulse.wav",     W{[5] = 3}},
+  {"grow500",     "impulse.wav",     W{[5] = 3, [32] = 500}},
+  {"grow1000",    "impulse.wav",     W{[5] = 3, [32] = 1000}},
+  -- 1.2: microsalas (reverbs cortas): largo y comb filtering en mono
+  {"micro_placa",  "impulse.wav",    W{[1] = 0, [6] = 0, [5] = 0.1, [8] = 100, [7] = 80}},
+  {"micro_cuarto", "impulse.wav",    W{[1] = 1, [6] = 0, [5] = 0.1, [8] = 100, [7] = 80}},
+  {"micro_camara", "impulse.wav",    W{[1] = 2, [6] = 0, [5] = 0.1, [8] = 100, [7] = 80}},
+  {"micro_sala",   "impulse.wav",    W{[1] = 3, [6] = 0, [5] = 0.1, [8] = 100, [7] = 80}},
+  {"centro0",      "noise_burst.wav", W{[1] = 1, [6] = 20, [5] = 0.3, [8] = 100, [33] = 0}},
+  {"micro_cuarto_cola0", "impulse.wav", W{[1] = 1, [6] = 0, [5] = 0.1, [8] = 0, [7] = 80}},
+  -- 1.2: Paralelo (seca intacta), EQ de entrada y chorus de la reverb
+  {"paralelo50",   "sine1k.wav",      {[28] = 2, [2] = 50, [3] = 500}},
+  {"color0",       "noise_burst.wav", W{[5] = 1}},
+  {"eq_m18",       "noise_burst.wav", W{[5] = 1, [34] = 1000, [35] = -18, [36] = 2}},
+  {"chorus100",    "noise_burst.wav", W{[5] = 1, [37] = 100}},
+  {"pegamento100", "sine1k.wav",      {[2] = 0, [38] = 100}},
+  {"grow_preset", "impulse.wav",     {[31] = tonumber(rd("grow_preset.txt", "0"))}},
 }
 for m = 0, 5 do CASES[#CASES + 1] = {"mode" .. m, "impulse.wav", W{[1] = m, [8] = 50, [7] = 80}} end
-for p = 1, 27 do CASES[#CASES + 1] = {"preset" .. p, "noise_burst.wav", {[31] = p}} end
+for p = 1, NPRESETS do CASES[#CASES + 1] = {"preset" .. p, "noise_burst.wav", {[31] = p}} end
 
 reaper.Main_OnCommand(40859, 0) -- nueva pestaña
 reaper.GetSetProjectInfo(0, "PROJECT_SRATE", 48000, true)
@@ -80,7 +102,7 @@ for _, c in ipairs(CASES) do
     reaper.SetMediaItemInfo_Value(item, "D_LENGTH", (reaper.GetMediaSourceLength(s)))
     reaper.UpdateItemInProject(item)
     while reaper.TrackFX_GetCount(tr) > 0 do reaper.TrackFX_Delete(tr, 0) end
-    local fx = reaper.TrackFX_AddByName(tr, "JS:Nube Verb/nube_verb.jsfx", false, -1)
+    local fx = reaper.TrackFX_AddByName(tr, FX, false, -1)
     if fx < 0 or reaper.TrackFX_GetNumParams(tr, fx) < 31 then log("ERROR no cargó el FX") break end
     if params[31] then reaper.TrackFX_SetParam(tr, fx, 30, params[31]) end
     for s_, v in pairs(params) do

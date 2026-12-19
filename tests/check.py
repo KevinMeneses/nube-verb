@@ -111,7 +111,49 @@ for m in range(6):
     inrange(f"espacio {m}: RT60 2 s", rt60(load(f"mode{m}")), 1.7, 2.35)
 for name in ("tiny", "big_mod_max"):
     inrange(f"{name}: suena", rms(load(name)), -90, 0)
-for p in range(1, 28):
-    x = load(f"preset{p}"); inrange(f"preset {p}: cola audible tras la ráfaga", lv(x, 2.6, 2.8), -80, -10)
+# 1.2: crecimiento. La cola llega a su máximo cerca del tiempo elegido; la energía total casi no cambia
+def env_peak(name):
+    x = load(name).mean(axis=1); w = int(0.02 * SR)
+    e = [rms(x[i:i + w]) for i in range(0, len(x) - w, w)]
+    return (int(np.argmax(e)) + 0.5) * 0.02, e
+for name, lo, hi in (("grow0", 0.1, 0.25), ("grow500", 0.4, 0.75), ("grow1000", 0.7, 1.2)):   # el impulso está en 0.1 s
+    t, _ = env_peak(name); inrange(f"{name}: máximo de la cola (s)", t, lo, hi)
+e0 = rms(load("grow0")[:int(4 * SR)])
+for name in ("grow500", "grow1000"):
+    inrange(f"{name}: energía vs sin crecimiento (dB)", rms(load(name)[:int(4 * SR)]) - e0, -3, 3)
+_, e = env_peak("grow1000"); inrange("grow1000: sube de a poco (0.25 s vs máximo, dB)", e[12] - max(e), -40, -6)
+_, e = env_peak("grow_preset"); e = [-300] * 7 + e[7:]          # sin el impulso seco (0.1 s; el preset es inserto)
+inrange("preset con crecimiento 1 s: máximo de la cola (s)", (int(np.argmax(e)) + 0.5) * 0.02, 0.8, 1.5)
+# 1.2: microsalas y centro
+for m in ("placa", "cuarto", "camara", "sala"):
+    x = load(f"micro_{m}")[int(0.1 * SR):int(1.1 * SR)]; e = (x ** 2).sum(axis=1); c = np.cumsum(e[::-1])[::-1] / e.sum()
+    inrange(f"microsala {m}: -40 dB de energía (ms)", np.argmax(c < 1e-4) / SR * 1000, 10, 150)
+x = load("centro0"); inrange("centro 0 %: en mono la reverb desaparece (dB vs L)", rms(x.sum(axis=1)) - rms(x[:, 0]), -300, -60)
+# 1.2: Paralelo, EQ de entrada, chorus
+x = load("paralelo50")[int(0.1 * SR):int(0.45 * SR)]; r = src("sine1k")[int(0.1 * SR):int(0.45 * SR)]
+scalar("paralelo 50 %: la seca queda entera (dB)", rms(x) - rms(r), 0, 0.05)
+x = load("mix50")[int(0.1 * SR):int(0.45 * SR)]
+scalar("inserto 50 %: la seca baja 3 dB (dB)", rms(x) - rms(r), -3.01, 0.05)
+c0, cq = load("color0"), load("eq_m18")
+inrange("EQ -18 dB en 1 kHz: baja esa zona de la reverb (dB)", rms(band(cq, 900, 1100)) - rms(band(c0, 900, 1100)), -20, -10)
+inrange("EQ -18 dB en 1 kHz: no toca 4-6 kHz (dB)", rms(band(cq, 4000, 6000)) - rms(band(c0, 4000, 6000)), -1, 1)
+ch = load("chorus100")
+inrange("chorus 100 %: energía parecida (dB)", rms(ch) - rms(c0), -2.5, 1)
+inrange("chorus 100 %: cambia la reverb (diferencia, dB)", rms(ch - c0) - rms(c0), -12, 3)
+def armonicos(x):
+    x = x[int(0.2 * SR):int(0.7 * SR), 0] * np.hanning(int(0.5 * SR)); X = np.abs(np.fft.rfft(x))
+    k = lambda f: X[int(f * 0.5) - 3:int(f * 0.5) + 4].max()
+    return db(max(k(2000), k(3000)) / k(1000))
+inrange("sin pegamento: sin armónicos (dB vs 1 kHz)", armonicos(load("mix0")), -400, -90)
+inrange("pegamento 100 %: agrega armónicos (dB vs 1 kHz)", armonicos(load("pegamento100")), -60, -15)
+inrange("pegamento 100 %: el nivel casi no cambia (dB)", rms(load("pegamento100")[int(0.2 * SR):int(0.7 * SR)]) - rms(load("mix0")[int(0.2 * SR):int(0.7 * SR)]), -2, 0.5)
+N = int(open(D / "npresets.txt").read())
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent / "src")); from presets import LIB
+CAT = [c for c, i in LIB for _ in i]
+for p in range(1, N + 1):
+    x = load(f"preset{p}")
+    if CAT[p - 1] and CAT[p - 1].startswith("Cortas"):   # reverbs cortas: la cola tiene que haberse ido
+        inrange(f"preset {p} (corta): sin cola tras la ráfaga", lv(x, 2.6, 2.8), -400, -45)
+    else: inrange(f"preset {p}: cola audible tras la ráfaga", lv(x, 2.6, 2.8), -80, -10)
 print("\nFALLAS:", fails)
 sys.exit(1 if fails else 0)

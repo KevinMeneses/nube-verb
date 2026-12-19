@@ -1,8 +1,8 @@
-desc:Nube Verb - reverb (6 espacios, decay por frecuencia, ducking, gate, shimmer, freeze)
-//tags: reverb algorithmic plate room hall chamber shimmer freeze ducking gate
+desc:Nube Verb - reverb (6 espacios, decay por frecuencia, crecimiento, ducking, gate, shimmer, freeze)
+//tags: reverb algorithmic plate room hall chamber shimmer freeze ducking gate bloom swell
 //author: Kev Meneses + Claude (Claude Code)
 //license: GPL-3.0-or-later
-//version: 1.1.0
+//version: 1.2.0
 
 slider1:3<0,5,1{Placa,Cuarto,Camara,Sala,Catedral,Nube}>-Espacio
 slider2:25<0,100,0.1>-Mezcla (%)
@@ -31,10 +31,17 @@ slider24:0<0,100,0.1>-Shimmer (%)
 slider25:0<0,5,1{+12 (octava),+7 (quinta),+5 (cuarta),+19 (octava + quinta),+24 (2 octavas),-12 (octava abajo)}>-Shimmer intervalo
 slider26:0<0,2,1{Moderna,80s,70s}>-Epoca
 slider27:0<0,1,1{Apagado,Encendido}>-Freeze
-slider28:0<0,1,1{Inserto,Envio (100% humeda)}>-Uso
+slider28:0<0,2,1{Inserto,Envio (100% humeda),Paralelo (seca intacta)}>-Uso
 slider29:0<-24,12,0.1>-Salida (dB)
 slider30:0<0,1,1{Alta (16 lineas),Eco (8 lineas)}>-Calidad
-slider31:0<0,27,1{-,Voz rap - placa corta,Voz Tonor - Reverb (Nube baja),Voz hook - sala amplia,Voz chill - Nube oscura,Voz - ambiente corto,Snare / clap - placa brillante,Snare 80s con gate,Bateria - cuarto,Rhodes / keys - camara,Guitarra / arpegios 70s,Pads infinitos (Nube),Shimmer celestial,Catedral,Voz trap - placa oscura con ducking,Voz drill - cuarto seco,Voz R&B - sala sedosa,Voz - envio placa (100% humeda),Voz - envio sala (pre-delay 1/16),Coros - sala ancha atras,808 / bajo - solo un toque arriba,Kick - cuarto chico,Hi-hats - aire,Plucks / campanas - camara brillante,Lo-fi - cuarto viejo (70s),Cine - catedral oscura,Shimmer octava + quinta,Por defecto}>-Cargar preset
+//@GEN:SLIDER31@
+slider32:0<0,1000,1>-Crecimiento (ms; 0 = apagado)
+slider33:100<0,100,0.1>-Centro de la reverb (%; 0 = solo lados)
+slider34:1000<100,10000,1:log=1000>-EQ de entrada frecuencia (Hz)
+slider35:0<-18,12,0.1>-EQ de entrada ganancia (dB; 0 = apagado)
+slider36:1<0.3,8,0.01:log=1>-EQ de entrada Q
+slider37:0<0,100,0.1>-Chorus de la reverb (%)
+slider38:0<0,100,0.1>-Pegamento (%; saturacion de seca + reverb juntas)
 
 in_pin:Entrada L
 in_pin:Entrada R
@@ -64,6 +71,9 @@ NH = 1000; histIn = 1902000; histWet = 1903000; histDk = 1904000;
 ANAN = 8192; anaBuf = 1905000; spec = 1914000;
 fftbuf = 1966080; FFTN = 4096;                   // alineado a 65536 (fft)
 hitmem = 1975000;
+BLSZ = 262144; blL = 2097152; blR = 2359296;     // crecimiento: L y R (hasta 1 s a 192 kHz)
+blT = 2621440; blG = 2621480;                    // 2 x 12 tomas del crecimiento
+CHSZ = 4096; chL = 2621696; chR = 2625792;      // chorus de la reverb (hasta 21 ms a 192 kHz)
 
 // largos de la red (ms, tamano 1 = Sala al 50 %) y de los allpass
 _i = 0;
@@ -107,7 +117,10 @@ function sset(i, v)
   i == 25 ? ( slider25 = v; slider_automate(slider25); ) : i == 26 ? ( slider26 = v; slider_automate(slider26); ) :
   i == 27 ? ( slider27 = v; slider_automate(slider27); ) : i == 28 ? ( slider28 = v; slider_automate(slider28); ) :
   i == 29 ? ( slider29 = v; slider_automate(slider29); ) : i == 30 ? ( slider30 = v; slider_automate(slider30); ) :
-  i == 31 ? ( slider31 = v; slider_automate(slider31); );
+  i == 31 ? ( slider31 = v; slider_automate(slider31); ) : i == 32 ? ( slider32 = v; slider_automate(slider32); ) :
+  i == 33 ? ( slider33 = v; slider_automate(slider33); ) : i == 34 ? ( slider34 = v; slider_automate(slider34); ) :
+  i == 35 ? ( slider35 = v; slider_automate(slider35); ) : i == 36 ? ( slider36 = v; slider_automate(slider36); ) :
+  i == 37 ? ( slider37 = v; slider_automate(slider37); ) : i == 38 ? ( slider38 = v; slider_automate(slider38); );
 );
 
 // SVF trapezoidal (Simper), Butterworth: p = [g, k, a1, a2, a3], st = [ic1, ic2]. Devuelve el pasa-bajos; svf_hp = pasa-altos
@@ -158,6 +171,29 @@ function make_er() local(ch, k, r, r2, t, g, s2, i0)
 //@GEN:ERLOAD@
 );
 
+// crecimiento (bloom): 12 tomas por lado repartidas hasta bl_len, cada una mas fuerte que la anterior; la difusion
+// de entrada las funde y la red acumula, asi la cola sube de a poco y llega a su maximo cerca de bl_len
+function make_bloom() local(ch, k, r, r2, t, g, s2, i0)
+(
+  bl_len = min(slider32 * 0.001 * srate, BLSZ - 8);
+  bl_on = slider32 >= 0.5;
+  ch = 0;
+  loop(2,
+    i0 = ch * 12; s2 = 0; k = 0;
+    loop(12,
+      r = sin((k + 2) * (ch + 1.73) * 17.371 + 3.917) * 43758.5453; r -= floor(r);
+      r2 = sin((k + 5) * (ch + 2.39) * 29.113 + 7.411) * 23421.631; r2 -= floor(r2);
+      t = bl_len * (k + 0.2 + 0.6 * r) / 12;
+      g = ((k + 1) / 12) ^ 1.2 * (r2 < 0.5 ? -1 : 1);
+      blT[i0 + k] = floor(t); blG[i0 + k] = g; s2 += g * g;
+      k += 1;
+    );
+    k = 0; loop(12, blG[i0 + k] /= sqrt(s2); k += 1; );
+    ch += 1;
+  );
+//@GEN:BLLOAD@
+);
+
 // copia los coeficientes de la red a variables sueltas (el audio las usa desenrolladas)
 function fdn_load()
 (
@@ -206,6 +242,7 @@ function update_params() local(i, k, sz, L, Le, t, rt, ra, md, eramod)
   );
   // tempranas
   make_er();
+  make_bloom();
   erg_t = slider8 / 100 * (mode == 0 ? 0.35 : 0.6);
   // pre-delay
   pd_sync = slider4;
@@ -221,7 +258,23 @@ function update_params() local(i, k, sz, L, Le, t, rt, ra, md, eramod)
   hpf_on = slider16 > 20.5; hpf_on ? set_svf(whp, slider16);
   t = min(slider17 < 19990 ? slider17 : 100000, slider26 == 2 ? 6500 : slider26 == 1 ? 11000 : 100000);
   lpf_on = t < 50000; lpf_on ? set_svf(wlp, t);
-  width = slider9 / 100;
+  width = slider9 / 100; center = slider33 / 100;
+  // EQ de entrada: campana (RBJ) en lo que entra a la reverb; la seca no se toca
+  eq_on = abs(slider35) >= 0.05;
+  eq_on ? (
+    t = 10 ^ (slider35 / 40); eqw = 2 * $pi * min(slider34, srate * 0.45) / srate; eqal = sin(eqw) / (2 * slider36);
+    eqn = 1 / (1 + eqal / t);
+    eb0 = (1 + eqal * t) * eqn; eb1 = -2 * cos(eqw) * eqn; eb2 = (1 - eqal * t) * eqn;
+    ea1 = eb1; ea2 = (1 - eqal / t) * eqn;
+  ) : ( a_q1L = a_q2L = a_q1R = a_q2R = 0; );
+  // chorus de la reverb: dos retardos cortos modulados en cuadratura, solo sobre la parte humeda
+  ch_on = slider37 >= 0.05; ch_amt = slider37 / 100;
+  ch_gd = 1 - 0.3 * ch_amt; ch_gc = 0.7 * ch_amt;
+  // pegamento: saturacion suave tipo cinta sobre seca + reverb juntas (ganancia 1 en senal baja, algo de par)
+  gl_on = slider38 >= 0.05; gl_k = 2; gl_b = 0.15 * slider38 / 100; gl_m = 0.6 * slider38 / 100;
+  gl_tb = (exp(2 * gl_b) - 1) / (exp(2 * gl_b) + 1); gl_n = 1 / (gl_k * (1 - gl_tb * gl_tb));
+  gl_dc = 1 - exp(-2 * $pi * 5 / srate);
+  ch_inc = 0.8 / srate; ch_base = 0.012 * srate; ch_dep = 0.004 * srate;
   // shimmer
   shim_on = slider24 > 0.05 && !freeze;
   shW = floor(0.05 * srate);
@@ -236,9 +289,9 @@ function update_params() local(i, k, sz, L, Le, t, rt, ra, md, eramod)
   gate_on = slider22 > -79.95; gthr = slider22; ghold_n = floor(slider23 * 0.001 * srate);
   gatk = 1 - exp(-1 / (0.001 * srate)); grel = 1 - exp(-1 / (0.012 * srate));
   // mezcla y salida
-  mixv = slider28 ? 1 : slider2 / 100;
-  dry_t = cos(mixv * $pi * 0.5); wet_t = sin(mixv * $pi * 0.5);
-  slider28 ? dry_t = 0;
+  // Inserto: fundido seca/reverb. Envio: solo reverb. Paralelo: la seca queda entera y la Mezcla solo sube la reverb
+  mixv = slider28 == 1 ? 1 : slider2 / 100;
+  dry_t = slider28 == 1 ? 0 : slider28 == 2 ? 1 : cos(mixv * $pi * 0.5); wet_t = sin(mixv * $pi * 0.5);
   out_t = db2a(slider29);
   fzi_t = freeze ? 0 : 1;
   sm = 1 - exp(-16 / (0.02 * srate));
@@ -262,7 +315,7 @@ function tick()
 WCAL = 0.5;                  // nivel de la cola
 SHK = 1.6;                   // realimentacion maxima del shimmer
 first_upd = 0; upd = 0;
-a_pw = a_ew = a_w = a_aw = a_iw = a_sw = 0; a_sp = 0; a_shv = 0;
+a_pw = a_ew = a_w = a_aw = a_iw = a_sw = a_bw = a_cw = 0; a_chp = 0; a_sp = 0; a_shv = 0;
 a_env = 0; a_dkr = 0; a_gg = 1; a_ghc = 0; a_dyn = 1; a_fzi = 1;
 a_dh = a_df = 0;
 _i = 0; loop(NH, histIn[_i] = histWet[_i] = -200; histDk[_i] = 0; _i += 1; );
@@ -273,82 +326,8 @@ f_ebL = erbL; f_ebR = erbL + ERSZ;
 a_pd = pd_t;
 a_dg = dry_t; a_wg = wet_t; a_og = out_t; a_fzi = fzi_t;
 
-// ---------------------------------------------------------------- presets
-NPRESETS = 27;
-function preset_name(n)
-(
-  n == 1 ? "Voz rap - placa corta" :
-  n == 2 ? "Voz Tonor - Reverb (Nube baja)" :
-  n == 3 ? "Voz hook - sala amplia" :
-  n == 4 ? "Voz chill - Nube oscura" :
-  n == 5 ? "Voz - ambiente corto" :
-  n == 6 ? "Snare / clap - placa brillante" :
-  n == 7 ? "Snare 80s con gate" :
-  n == 8 ? "Bateria - cuarto" :
-  n == 9 ? "Rhodes / keys - camara" :
-  n == 10 ? "Guitarra / arpegios 70s" :
-  n == 11 ? "Pads infinitos (Nube)" :
-  n == 12 ? "Shimmer celestial" :
-  n == 13 ? "Catedral" :
-  n == 14 ? "Voz trap - placa oscura con ducking" :
-  n == 15 ? "Voz drill - cuarto seco" :
-  n == 16 ? "Voz R&B - sala sedosa" :
-  n == 17 ? "Voz - envio placa (100% humeda)" :
-  n == 18 ? "Voz - envio sala (pre-delay 1/16)" :
-  n == 19 ? "Coros - sala ancha atras" :
-  n == 20 ? "808 / bajo - solo un toque arriba" :
-  n == 21 ? "Kick - cuarto chico" :
-  n == 22 ? "Hi-hats - aire" :
-  n == 23 ? "Plucks / campanas - camara brillante" :
-  n == 24 ? "Lo-fi - cuarto viejo (70s)" :
-  n == 25 ? "Cine - catedral oscura" :
-  n == 26 ? "Shimmer octava + quinta" :
-  n == 27 ? "Por defecto" : "";
-);
-// pr(espacio, mezcla, pre-delay, decay, tamano, difusion, tempranas, ancho)
-function pr(m, mx, pd, dc, sz, df, er, wd)
-(
-  sset(1, m); sset(2, mx); sset(3, pd); sset(5, dc); sset(6, sz); sset(7, df); sset(8, er); sset(9, wd);
-);
-// tono(graves x, cruce grave, agudos x, cruce agudo, corte grave, corte agudo, anti-eses)
-function tono(lx, lf, hx, hf, lc, hc, de)
-(
-  sset(12, lx); sset(13, lf); sset(14, hx); sset(15, hf); sset(16, lc); sset(17, hc); sset(18, de);
-);
-function load_preset(n)
-(
-  pr(3, 25, 20, 2, 50, 80, 50, 100);
-  tono(1, 250, 0.5, 4000, 20, 20000, 0);
-  sset(4, 0); sset(10, 30); sset(11, 0.6); sset(19, 0); sset(20, 300); sset(21, -30);
-  sset(22, -80); sset(23, 200); sset(24, 0); sset(25, 0); sset(26, 0); sset(27, 0); sset(29, 0);
-  n == 1 ? ( pr(0, 15, 25, 0.9, 40, 85, 20, 100); tono(0.7, 300, 0.5, 5000, 250, 9000, 6); sset(19, 6); sset(20, 250); ) :
-  n == 2 ? ( pr(3, 100, 62, 0.42, 35, 70, 35, 100); tono(1, 500, 0.75, 4000, 500, 6500, 6); sset(28, 1); sset(29, 7); ) :
-  n == 3 ? ( pr(3, 20, 60, 2.2, 55, 80, 40, 120); tono(0.6, 350, 0.55, 5000, 200, 10000, 6); sset(19, 8); sset(21, -28); sset(20, 400); ) :
-  n == 4 ? ( pr(5, 22, 80, 3.5, 60, 85, 20, 130); tono(0.7, 250, 0.35, 3000, 250, 6000, 8); sset(10, 50); sset(19, 6); ) :
-  n == 5 ? ( pr(1, 18, 0, 0.45, 35, 70, 80, 110); tono(1, 250, 0.6, 5000, 200, 10000, 4); ) :
-  n == 6 ? ( pr(0, 22, 10, 1.3, 45, 90, 10, 100); tono(1, 250, 0.8, 6000, 300, 20000, 0); ) :
-  n == 7 ? ( pr(3, 30, 5, 3, 60, 90, 40, 140); tono(1, 250, 0.6, 5000, 200, 20000, 0); sset(22, -30); sset(23, 280); sset(26, 1); ) :
-  n == 8 ? ( pr(1, 20, 0, 0.6, 45, 75, 70, 100); tono(0.6, 250, 0.6, 5000, 150, 12000, 0); ) :
-  n == 9 ? ( pr(2, 25, 20, 1.6, 50, 80, 45, 120); tono(1, 250, 0.5, 4000, 180, 20000, 0); ) :
-  n == 10 ? ( pr(0, 25, 30, 2.2, 50, 80, 20, 120); tono(1, 250, 0.5, 4000, 200, 20000, 0); sset(26, 2); sset(10, 45); ) :
-  n == 11 ? ( pr(5, 40, 40, 12, 80, 90, 10, 150); tono(1, 250, 0.4, 4000, 200, 20000, 0); sset(10, 60); sset(11, 0.3); ) :
-  n == 12 ? ( pr(5, 35, 50, 8, 75, 90, 10, 150); tono(1, 250, 0.6, 4000, 250, 20000, 0); sset(24, 45); sset(10, 50); ) :
-  n == 13 ? ( pr(4, 30, 30, 6, 60, 80, 50, 120); tono(1.2, 250, 0.45, 4000, 20, 20000, 0); );
-  n == 14 ? ( pr(0, 18, 30, 1.4, 45, 85, 20, 110); tono(0.6, 300, 0.4, 3500, 250, 7000, 6); sset(19, 8); );
-  n == 15 ? ( pr(1, 12, 10, 0.5, 35, 70, 70, 100); tono(0.7, 300, 0.6, 5000, 250, 9000, 4); );
-  n == 16 ? ( pr(3, 22, 45, 2.6, 60, 85, 30, 130); tono(0.7, 300, 0.5, 4500, 200, 9000, 6); sset(19, 5); );
-  n == 17 ? ( pr(0, 100, 40, 1.6, 50, 85, 20, 110); tono(0.7, 300, 0.5, 5000, 300, 8000, 6); sset(28, 1); );
-  n == 18 ? ( pr(3, 100, 0, 2.2, 55, 80, 35, 120); sset(4, 4); tono(0.6, 350, 0.5, 4500, 250, 8000, 6); sset(28, 1); );
-  n == 19 ? ( pr(3, 35, 30, 3, 65, 85, 30, 180); tono(0.7, 300, 0.45, 4000, 250, 8000, 6); );
-  n == 20 ? ( pr(1, 8, 0, 0.4, 30, 70, 60, 60); tono(0.5, 250, 0.5, 4000, 300, 5000, 0); );
-  n == 21 ? ( pr(1, 10, 0, 0.3, 25, 70, 80, 80); tono(0.5, 250, 0.6, 5000, 200, 10000, 0); );
-  n == 22 ? ( pr(0, 12, 15, 0.8, 40, 90, 10, 140); tono(1, 250, 0.7, 6000, 1500, 20000, 0); );
-  n == 23 ? ( pr(2, 25, 25, 1.8, 50, 85, 30, 130); tono(1, 250, 0.6, 5000, 250, 20000, 0); );
-  n == 24 ? ( pr(1, 25, 10, 1, 40, 60, 60, 90); tono(1, 250, 0.4, 3000, 200, 6000, 0); sset(26, 2); );
-  n == 25 ? ( pr(4, 35, 60, 8, 80, 85, 30, 150); tono(1.2, 250, 0.3, 2500, 100, 7000, 0); sset(10, 40); );
-  n == 26 ? ( pr(5, 35, 50, 9, 80, 90, 10, 150); tono(1, 250, 0.6, 4000, 300, 20000, 0); sset(24, 40); sset(25, 3); sset(10, 50); );
-  upd = 1;
-);
+// ---------------------------------------------------------------- presets (generados desde src/presets.py)
+//@GEN:PRESETS@
 
 @slider
 slider31 > 0 ? ( _pn = floor(slider31 + 0.5); slider31 = 0; slider_automate(slider31); load_preset(_pn); );
@@ -359,7 +338,7 @@ update_params();
 // detenido (o al empezar a sonar) pre-delay y ganancias saltan directo; sonando se deslizan sin clics
 a_ps = play_state & 5;
 (!a_ps || !a_lps) ? (
-  a_pd = pd_t; a_dg = dry_t; a_wg = wet_t; a_og = out_t;
+  a_pd = pd_t; a_dg = dry_t; a_wg = wet_t; a_og = out_t; a_sp = 0; a_chp = 0;
 //@GEN:SNAP@
 );
 a_lps = a_ps;
@@ -395,6 +374,11 @@ deess_on ? (
   a_xL = a_loL + a_hiL * a_dsg; a_xR = a_loR + a_hiR * a_dsg;
 ) : a_dsr = 0;
 
+eq_on ? (
+  a_y = eb0 * a_xL + a_q1L; a_q1L = eb1 * a_xL - ea1 * a_y + a_q2L; a_q2L = eb2 * a_xL - ea2 * a_y; a_xL = a_y;
+  a_y = eb0 * a_xR + a_q1R; a_q1R = eb1 * a_xR - ea1 * a_y + a_q2R; a_q2R = eb2 * a_xR - ea2 * a_y; a_xR = a_y;
+);
+
 eradrv > 0 ? ( a_xL = a_xL / sqrt(1 + eradrv * a_xL * a_xL); a_xR = a_xR / sqrt(1 + eradrv * a_xR * a_xR); );
 
 // pre-delay (interpolado, cambia sin clics)
@@ -413,6 +397,13 @@ erg_t > 0 ? (
 //@GEN:ERSUM@
 );
 a_ew = (a_ew + 1) & (ERSZ - 1);
+
+// crecimiento: lo que entra a la red sube de a poco (apagado = mismo camino que la 1.1)
+bl_on ? (
+  blL[a_bw] = a_pL; blR[a_bw] = a_pR;
+//@GEN:BLSUM@
+  a_bw = (a_bw + 1) & (BLSZ - 1);
+);
 
 // difusion de entrada
 //@GEN:DIFF@
@@ -455,8 +446,18 @@ a_wL = a_tL * hs * WCAL + a_eL * erg_t;
 a_wR = a_tR * hs * WCAL + a_eR * erg_t;
 hpf_on ? ( svfx(a_wL, whp, wst); a_wL = svf_hp; svfx(a_wR, whp, wst + 2); a_wR = svf_hp; );
 lpf_on ? ( a_wL = svfx(a_wL, wlp, wst + 4); a_wR = svfx(a_wR, wlp, wst + 6); );
-a_m = (a_wL + a_wR) * 0.5; a_s = (a_wL - a_wR) * 0.5 * width;
+a_m = (a_wL + a_wR) * 0.5 * center; a_s = (a_wL - a_wR) * 0.5 * width;
 a_wL = a_m + a_s; a_wR = a_m - a_s;
+ch_on ? (
+  chL[a_cw] = a_wL; chR[a_cw] = a_wR;
+  a_chp += ch_inc; a_chp >= 1 ? a_chp -= 1;
+  a_rp = a_cw - (ch_base + ch_dep * sin(2 * $pi * a_chp)); a_ri = floor(a_rp); a_fr = a_rp - a_ri;
+  a_y = chL[a_ri & (CHSZ - 1)]; a_y += (chL[(a_ri + 1) & (CHSZ - 1)] - a_y) * a_fr;
+  a_rp = a_cw - (ch_base + ch_dep * cos(2 * $pi * a_chp)); a_ri = floor(a_rp); a_fr = a_rp - a_ri;
+  a_v = chR[a_ri & (CHSZ - 1)]; a_v += (chR[(a_ri + 1) & (CHSZ - 1)] - a_v) * a_fr;
+  a_wL = a_wL * ch_gd + a_y * ch_gc; a_wR = a_wR * ch_gd + a_v * ch_gc;
+  a_cw = (a_cw + 1) & (CHSZ - 1);
+);
 
 // ducking (baja la reverb mientras suena la entrada) y gate (la corta cuando la entrada se calla)
 duck_on ? (
@@ -474,8 +475,14 @@ gate_on ? (
   a_dkx = a_dkr - 20 * log10(a_gg + 0.000001);
 ) : a_dkx = 0;
 
-spl0 = (a_inL * a_dg + a_wL * a_wg) * a_og;
-spl1 = (a_inR * a_dg + a_wR * a_wg) * a_og;
+spl0 = a_inL * a_dg + a_wL * a_wg;
+spl1 = a_inR * a_dg + a_wR * a_wg;
+gl_on ? (
+  a_t = exp(2 * (gl_k * spl0 + gl_b)); spl0 += (((a_t - 1) / (a_t + 1) - gl_tb) * gl_n - spl0) * gl_m;
+  a_t = exp(2 * (gl_k * spl1 + gl_b)); spl1 += (((a_t - 1) / (a_t + 1) - gl_tb) * gl_n - spl1) * gl_m;
+  a_gdL += (spl0 - a_gdL) * gl_dc; a_gdR += (spl1 - a_gdR) * gl_dc; spl0 -= a_gdL; spl1 -= a_gdR;
+) : a_gdL = a_gdR = 0;
+spl0 *= a_og; spl1 *= a_og;
 
 // medidores, historial y analizador
 anaBuf[anawp] = (a_wL + a_wR) * 0.5; (anawp += 1) >= ANAN ? anawp = 0;
@@ -567,6 +574,14 @@ function button(id, x, y, w, h, str, on)
   hit_add(x, y, w, h, id);
 );
 
+// copia src en dst recortada (con "..") para que entre en w pixeles con la fuente actual
+function fit_str(dst, src, w) local(n, tw, th)
+(
+  fnt(1); strcpy(dst, src); gfx_measurestr(dst, tw, th);
+  n = strlen(src);
+  while (tw > w && n > 4) ( n -= 1; strcpy_substr(dst, src, 0, n); strcat(dst, ".."); gfx_measurestr(dst, tw, th); );
+  dst;
+);
 function dropdown(id, x, y, w, h, label, str)
 (
   hov = hover_id == id;
@@ -633,9 +648,16 @@ function ctl_info(id)
   id == 22 ? ( ci_s = 10; ci_a = 0; ci_b = 100; ci_l = 0; ci_d = 30; ci_p = 0.1; ) :
   id == 23 ? ( ci_s = 11; ci_a = 0.05; ci_b = 5; ci_l = 1; ci_d = 0.6; ci_p = 0.01; ) :
   id == 24 ? ( ci_s = 24; ci_a = 0; ci_b = 100; ci_l = 0; ci_d = 0; ci_p = 0.1; ) :
+  id == 26 ? ( ci_s = 33; ci_a = 0; ci_b = 100; ci_l = 0; ci_d = 100; ci_p = 0.1; ) :
+  id == 27 ? ( ci_s = 34; ci_a = 100; ci_b = 10000; ci_l = 1; ci_d = 1000; ci_p = 1; ) :
+  id == 28 ? ( ci_s = 35; ci_a = -18; ci_b = 12; ci_l = 0; ci_d = 0; ci_p = 0.1; ) :
+  id == 29 ? ( ci_s = 36; ci_a = 0.3; ci_b = 8; ci_l = 1; ci_d = 1; ci_p = 0.01; ) :
+  id == 38 ? ( ci_s = 38; ci_a = 0; ci_b = 100; ci_l = 0; ci_d = 0; ci_p = 0.1; ) :
+  id == 37 ? ( ci_s = 37; ci_a = 0; ci_b = 100; ci_l = 0; ci_d = 0; ci_p = 0.1; ) :
+  id == 25 ? ( ci_s = 32; ci_a = 0; ci_b = 1000; ci_l = 2; ci_d = 0; ci_p = 1; ) :
   ci_s = 0;
 );
-function is_knob(id) ( (id >= 1 && id <= 8) || (id >= 10 && id <= 24); );
+function is_knob(id) ( (id >= 1 && id <= 8) || (id >= 10 && id <= 29) || id == 37 || id == 38; );
 function ctl_get(id) local(v)
 (
   ctl_info(id); v = slider(ci_s);
@@ -666,7 +688,7 @@ function ui_params() local(i, sc)
   u_pd = slider4 > 0 ? (slider4 == 1 ? 0.0625 : slider4 == 2 ? 0.125 : slider4 == 3 ? 0.166667 : slider4 == 4 ? 0.25 :
          slider4 == 5 ? 0.333333 : slider4 == 6 ? 0.375 : slider4 == 7 ? 0.5 : slider4 == 8 ? 0.666667 : slider4 == 9 ? 0.75 : 1) * 60 / max(tempo, 20)
        : slider3 * 0.001;
-  u_mix = slider28 ? 1 : slider2 / 100;
+  u_mix = slider28 == 1 ? 1 : slider2 / 100;
   u_erl = slider8 / 100 * (slider1 == 0 ? 0.35 : 0.6);
 );
 // RT60 a la frecuencia f (s), con los mismos estantes de primer orden que la red
@@ -706,14 +728,16 @@ function tab_desc(t, line)
     line == 0 ? "Graves x / Agudos x: cuanto duran graves y" : line == 1 ? "agudos respecto al Decay (x0.5 = la mitad)." : line == 2 ? "Cortes: filtran lo que suena de la reverb." : "Anti-eses: que las s no salpiquen la reverb.";
   ) : t == 1 ? (
     line == 0 ? "Ducking: la reverb baja mientras cantas y" : line == 1 ? "sube en los silencios (voz clara y grande)." : line == 2 ? "Gate: corta la cola cuando la entrada se calla" : "despues del hold (snare de los 80).";
+  ) : t == 3 ? (
+    line == 0 ? "EQ de entrada: cambia lo que ENTRA a la reverb" : line == 1 ? "(la seca no se toca). Baja con una campana lo que" : line == 2 ? "resuena feo o sube presencia. Chorus: engorda" : "la reverb. Pegamento: seca y reverb, un solo sonido.";
   ) : (
-    line == 0 ? "Modulacion: mueve la cola (coro suave), le quita" : line == 1 ? "lo metalico. Velocidad: que tan rapido se mueve." : line == 2 ? "Shimmer: la cola se repite subiendo de tono" : "(octava, quinta...). Celestial en pads.";
+    line == 0 ? "Modulacion: mueve la cola (coro suave), le quita" : line == 1 ? "lo metalico. Crecimiento: la cola sube como una ola." : line == 2 ? "Shimmer: la cola se repite subiendo de tono" : "(octava, quinta...). Celestial en pads.";
   );
 );
 
 function hint_for(id)
 (
-  id == 1 ? strcpy(#hint, "Mezcla: cuanta reverb vs senal original. En inserto 10-30% es lo usual. En un envio usa Uso = Envio (100% humeda).") :
+  id == 1 ? strcpy(#hint, "Mezcla: cuanta reverb vs senal original. En inserto 10-30% es lo usual. En Paralelo la seca no baja: solo sube la reverb.") :
   id == 2 ? strcpy(#hint, slider4 ? "Pre-delay a tempo: separa la voz de la reverb una figura musical. Gira para elegir la figura." : "Pre-delay: espera antes de que empiece la reverb. 20-80 ms separa la voz de la cola y la mantiene adelante y clara.") :
   id == 3 ? strcpy(#hint, "Decay: cuanto dura la cola (RT60 = tiempo en bajar 60 dB). Voz 0.8-2 s, snare 1-1.5 s, pads 3-10 s.") :
   id == 4 ? strcpy(#hint, "Tamano: que tan grande es el espacio (distancia entre paredes). Cambia el caracter y la densidad, no la duracion.") :
@@ -727,6 +751,7 @@ function hint_for(id)
   id == 13 ? strcpy(#hint, "Cruce agudo: desde que frecuencia hacia arriba se aplica Agudos x. Mas bajo = reverb mas oscura.") :
   id == 14 ? strcpy(#hint, "Corte grave: quita graves de la reverb (no de la senal seca). 150-300 Hz en voz para que no embarre. 20 = apagado.") :
   id == 15 ? strcpy(#hint, "Corte agudo: quita agudos de la reverb. 6-10 kHz la vuelve mas suave y la manda atras. 20 kHz = apagado.") :
+  id == 26 ? strcpy(#hint, "Centro: cuanto de la reverb va al centro. 0% = solo los lados: abre el estereo y en mono desaparece (no ensucia la mezcla). Microsalas para anchura.") :
   id == 16 ? strcpy(#hint, "Anti-eses: baja las s y los agudos fuertes ANTES de entrar a la reverb (no toca la senal seca). 6-10 dB en voz.") :
   id == 17 ? strcpy(#hint, "Ducking: cuanto baja la reverb mientras suena la entrada. La voz queda clara y la reverb llena los silencios.") :
   id == 18 ? strcpy(#hint, "Umbral del ducking: sobre este nivel de entrada la reverb empieza a bajar.") :
@@ -735,18 +760,26 @@ function hint_for(id)
   id == 21 ? strcpy(#hint, "Hold: cuanto tiempo sigue sonando la cola despues de que la entrada se calla (con el gate encendido).") :
   id == 22 ? strcpy(#hint, "Modulacion: mueve suavemente la cola. Quita lo metalico y la hace mas lujosa. Mucha = efecto coro.") :
   id == 23 ? strcpy(#hint, "Velocidad de la modulacion. Lenta (0.2-0.8 Hz) = natural; rapida = efecto.") :
+  id == 25 ? strcpy(#hint, "Crecimiento: la cola sube de a poco y llega a su maximo en este tiempo, como una ola. Pads, voces y finales enormes. 0 = apagado.") :
   id == 24 ? strcpy(#hint, "Shimmer: la cola vuelve a entrar subida de tono (el intervalo elegido). Pads y finales celestiales.") :
-  id == 30 ? strcpy(#hint, "Presets: puntos de partida, incluida la reverb de la voz de Nube baja. Para guardar los tuyos usa el + de REAPER.") :
+  id == 30 ? strcpy(#hint, "Presets por categoria (voz, bateria, instrumentos, ambientes), incluida la reverb de la voz de Nube baja. Para guardar los tuyos usa el + de REAPER.") :
   id == 31 ? strcpy(#hint, "Epoca: Moderna = rango completo. 80s = mas brillante y con algo de grano. 70s = oscura, calida y mas modulada.") :
-  id == 32 ? strcpy(#hint, "Uso: Inserto = mezcla seca + reverb en la misma pista. Envio = solo reverb (para una pista de retorno).") :
+  id == 32 ? strcpy(#hint, "Uso: Inserto = fundido seca/reverb. Envio = solo reverb (retorno). Paralelo = la seca queda entera y la perilla solo sube la reverb (como un envio, sin buses).") :
   id == 33 ? strcpy(#hint, "Calidad: Alta = 16 lineas (cola mas densa y suave). Eco = 8 lineas, gasta menos CPU.") :
+  id == 27 ? strcpy(#hint, "EQ de entrada, frecuencia: donde actua la campana. Barre con ganancia negativa y Q alto para encontrar lo que resuena feo en la reverb.") :
+  id == 28 ? strcpy(#hint, "EQ de entrada, ganancia: baja (o sube) esa zona en lo que entra a la reverb; la seca no cambia. 0 = apagado.") :
+  id == 29 ? strcpy(#hint, "EQ de entrada, Q: alto = campana estrecha (muesca), bajo = ancha y suave.") :
+  id == 37 ? strcpy(#hint, "Chorus de la reverb: duplica y desafina un poco solo la parte humeda. Mas ancha y gruesa; la seca queda igual.") :
+  id == 38 ? strcpy(#hint, "Pegamento: satura suave (tipo cinta) la seca y la reverb juntas. Comparten armonicos y suenan como un solo sonido. 20-40 % es sutil.") :
+  id == 35 ? strcpy(#hint, "Preset anterior.") :
+  id == 36 ? strcpy(#hint, "Preset siguiente.") :
   id == 34 ? strcpy(#hint, "Intervalo del shimmer: cuanto sube (o baja) el tono cada vuelta de la cola.") :
   (id >= 40 && id <= 45) ? (
     strcpy(#hint, mode_name(id - 40)); strcat(#hint, ": "); strcat(#hint, mode_desc(id - 40, 0)); strcat(#hint, " "); strcat(#hint, mode_desc(id - 40, 1));
   ) :
   id == 50 ? strcpy(#hint, "Freeze: congela la cola para siempre (y deja de entrar audio). Para colchones, transiciones y finales.") :
   id == 51 ? strcpy(#hint, "Pre-delay a tempo: el pre-delay sigue el BPM del proyecto (1/16, 1/8...).") :
-  (id >= 52 && id <= 54) ? strcpy(#hint, "Mas controles: Tono (decay por frecuencia y filtros), Dinamica (ducking y gate), Movimiento (modulacion y shimmer).") :
+  (id >= 52 && id <= 55) ? strcpy(#hint, "Mas controles: Tono (decay por frecuencia y filtros), Dinamica (ducking y gate), Movimiento (modulacion y shimmer), Color (EQ de entrada y chorus).") :
   id == 100 ? strcpy(#hint, "Respuesta: como suena un golpe en este espacio. Arrastra izq/der = decay, arriba/abajo = tamano | rueda = difusion | clic der = presets") :
   id == 101 ? strcpy(#hint, "Decay por frecuencia: cuanto dura cada zona. Arrastra los puntos (graves / medios / agudos). Fondo = espectro de la reverb.") :
   id == 102 ? strcpy(#hint, "Medidores: entrada, reverb (lo que suma la reverb) y salida, con el maximo arriba. Clic = reiniciar maximos.") :
@@ -759,19 +792,12 @@ function hint_for(id)
 );
 
 // ---------------------------------------------------------- menus
-function menu_presets() local(r, i)
-(
-  #m = "#PRESETS DE NUBE VERB";
-  i = 1; loop(NPRESETS, strcat(#m, "|"); strcat(#m, preset_name(i)); i += 1; );
-  gfx_x = mouse_x; gfx_y = mouse_y;
-  r = gfx_showmenu(#m);
-  r >= 2 ? load_preset(r - 1);
-);
+//@GEN:MENU@
 function menu_list(sl, n) local(r, i)
 (
   #m = ""; i = 0;
   loop(n, i ? strcat(#m, "|"); slider(sl) == i ? strcat(#m, "!");
-    strcat(#m, sl == 26 ? era_name(i) : sl == 28 ? (i ? "Envio (100% humeda, para un retorno)" : "Inserto (seca + reverb)") :
+    strcat(#m, sl == 26 ? era_name(i) : sl == 28 ? (i == 2 ? "Paralelo (seca intacta + reverb, sin buses)" : i ? "Envio (100% humeda, para un retorno)" : "Inserto (seca + reverb)") :
                sl == 30 ? (i ? "Eco (8 lineas, menos CPU)" : "Alta (16 lineas)") : shim_name(i));
     i += 1; );
   gfx_x = mouse_x; gfx_y = mouse_y;
@@ -791,7 +817,7 @@ py = dy + dh + 10 * SC;
 
 ui_params();
 // respuesta: escala de tiempo
-_tt = u_pd + (slider27 ? 2.5 : u_rtm) + 2 * u_le;
+_tt = u_pd + (slider27 ? 2.5 : u_rtm) + 2 * u_le + slider32 * 0.001;
 tmax = _tt < 0.25 ? 0.25 : _tt < 0.5 ? 0.5 : _tt < 1 ? 1 : _tt < 2 ? 2 : _tt < 3 ? 3 : _tt < 5 ? 5 : _tt < 8 ? 8 : _tt < 12 ? 12 : _tt < 20 ? 20 : 30;
 function ir_x(t) ( hx + hgw * clamp(t / tmax, 0, 1) );
 function ir_y(d) ( hy + 24 * SC + (hh - 42 * SC) * clamp(-d / 72, 0, 1) );
@@ -828,10 +854,12 @@ lb && !last_lb ? (
     : hover_id == 108 ? view = 1
     : hover_id == 50 ? ( sset(27, !slider27); upd = 1; )
     : hover_id == 51 ? ( sset(4, slider4 ? 0 : 4); upd = 1; )
-    : (hover_id >= 52 && hover_id <= 54) ? tab = hover_id - 52
+    : (hover_id >= 52 && hover_id <= 55) ? tab = hover_id - 52
     : hover_id == 30 ? menu_presets()
+    : hover_id == 35 ? load_preset(CUR_PRESET <= 1 ? NPRESETS : CUR_PRESET - 1)
+    : hover_id == 36 ? load_preset(CUR_PRESET >= NPRESETS ? 1 : CUR_PRESET + 1)
     : hover_id == 31 ? menu_list(26, 3)
-    : hover_id == 32 ? menu_list(28, 2)
+    : hover_id == 32 ? menu_list(28, 3)
     : hover_id == 33 ? menu_list(30, 2)
     : hover_id == 34 ? menu_list(25, 6)
     : (hover_id >= 40 && hover_id <= 45) ? ( sset(1, hover_id - 40); upd = 1; );
@@ -882,9 +910,15 @@ gfx_measurestr("NUBE ", _tw, _th);
 gfx_set(0.93, 0.94, 0.97, 1); text_l("VERB", 14 * SC + _tw, 0, TOPH);
 _x = 130 * SC; _y = 9 * SC; _h = 26 * SC;
 _cmp = WW < 990 * SC;
-dropdown(30, _x, _y, (_cmp ? 96 : 120) * SC, _h, "", "Presets"); _x += (_cmp ? 102 : 128) * SC;
+// presets: el nombre del ultimo cargado (recortado si no entra) y anterior / siguiente
+_w = (_cmp ? 150 : 214) * SC;
+CUR_PRESET > 0 ? fit_str(#pn, preset_name(CUR_PRESET), _w - 34 * SC) : strcpy(#pn, "Presets");
+dd_x = _x; dd_y = _y + _h;
+dropdown(30, _x, _y, _w, _h, "", #pn); _x += _w + 4 * SC;
+button(35, _x, _y, 24 * SC, _h, "<", 0); _x += 28 * SC;
+button(36, _x, _y, 24 * SC, _h, ">", 0); _x += 34 * SC;
 dropdown(31, _x, _y, (_cmp ? 96 : 140) * SC, _h, _cmp ? "" : "Epoca", era_name(slider26)); _x += (_cmp ? 102 : 148) * SC;
-dropdown(32, _x, _y, (_cmp ? 110 : 196) * SC, _h, _cmp ? "" : "Uso", slider28 ? (_cmp ? "Envio" : "Envio (100% humeda)") : "Inserto"); _x += (_cmp ? 116 : 204) * SC;
+dropdown(32, _x, _y, (_cmp ? 82 : 150) * SC, _h, _cmp ? "" : "Uso", slider28 == 1 ? (_cmp ? "Envio" : "Envio 100%") : slider28 == 2 ? "Paralelo" : "Inserto"); _x += (_cmp ? 88 : 158) * SC;
 dropdown(33, _x, _y, (_cmp ? 80 : 130) * SC, _h, _cmp ? "" : "Calidad", slider30 ? "Eco" : "Alta"); _x += (_cmp ? 86 : 138) * SC;
 _x + 150 * SC < WW ? (
   fnt(2); gfx_set(0.55, 0.58, 0.65, 1); text_r("DECAY", WW - 210 * SC, _y, 90 * SC, _h);
@@ -919,7 +953,7 @@ view == 0 ? (
   // senal seca
   // todo relativo a la cola (pico en -6 dB); la seca segun la mezcla
   _pk = -6;
-  _dry = slider28 ? 0 : cos(u_mix * $pi * 0.5);
+  _dry = slider28 == 1 ? 0 : slider28 == 2 ? 1 : cos(u_mix * $pi * 0.5);
   _wet = sin(u_mix * $pi * 0.5);
   _dry > 0.001 ? (
     gfx_set(0.80, 0.82, 0.88, 0.8); _yy = ir_y(min(0, _pk + 20 * log10(_dry / max(_wet, 0.000001))));
@@ -927,7 +961,7 @@ view == 0 ? (
     fnt(4); text_l("SECA", ir_x(0) + 5 * SC, _yy, 14 * SC);
   );
   // cola
-  _t0 = u_pd + u_lmin; _bld = u_lmin * (0.7 + 0.8 * (1 - slider7 / 100)) * (slider1 == 5 ? 1.5 : 1) + 0.003;
+  _t0 = u_pd + u_lmin; _bld = u_lmin * (0.7 + 0.8 * (1 - slider7 / 100)) * (slider1 == 5 ? 1.5 : 1) + 0.003 + slider32 * 0.001;
   _tp = _t0 + _bld;
   _tg = slider22 > -79.95 ? slider23 * 0.001 + 0.03 : 1000;
   _c = 0; _n = floor(hgw / SC); _px = -1;
@@ -1137,7 +1171,7 @@ _x > 14 * SC + 58 * SC + 6 * 84 * SC ? button(51, _x, _y, 132 * SC, _h, "Pre-del
 
 // fila principal de perillas
 _ky = py + 92 * SC; _kr = 24 * SC; _kx = 56 * SC; _ks = 86 * SC;
-slider28 ? strcpy(#s, "100 % (envio)") : sprintf(#s, "%d %%", floor(slider2 + 0.5)); knob(1, _kx, _ky, _kr, "Mezcla", #s, slider28 ? 1 : ctl_get(1), 0, !slider28); _kx += _ks;
+slider28 == 1 ? strcpy(#s, "100 % (envio)") : sprintf(#s, "%d %%", floor(slider2 + 0.5)); knob(1, _kx, _ky, _kr, slider28 == 2 ? "Reverb" : "Mezcla", #s, slider28 == 1 ? 1 : ctl_get(1), 0, slider28 != 1); _kx += _ks;
 slider4 ? strcpy(#s, note_name(slider4)) : fmt_ms(#s, slider3); knob(2, _kx, _ky, _kr, slider4 ? "Pre-delay (tempo)" : "Pre-delay", #s, ctl_get(2), 0, 1); _kx += _ks;
 slider27 ? strcpy(#s, "Infinito") : fmt_s(#s, slider5); knob(3, _kx, _ky, _kr, "Decay", #s, ctl_get(3), 0, !slider27); _kx += _ks;
 sprintf(#s, "%d %%", floor(slider6 + 0.5)); knob(4, _kx, _ky, _kr, "Tamano", #s, ctl_get(4), 0, 1); _kx += _ks;
@@ -1160,18 +1194,18 @@ _cw > 200 * SC ? (
 // fila secundaria con pestanas
 gfx_set(1, 1, 1, 0.06); gfx_line(14 * SC, py + 140 * SC, WW - 14 * SC, py + 140 * SC);
 _k = 0;
-loop(3,
+loop(4,
   _on = tab == _k; _hv = hover_id == 52 + _k;
-  _yy = py + 150 * SC + _k * 26 * SC;
+  _yy = py + 146 * SC + _k * 21 * SC;
   _on ? gfx_set(0.22, 0.24, 0.30, 1) : gfx_set(_hv ? 0.20 : 0.14, _hv ? 0.22 : 0.15, _hv ? 0.27 : 0.19, 1);
-  frect(14 * SC, _yy, 112 * SC, 22 * SC, 4 * SC);
-  _on ? ( acc(1); gfx_rect(14 * SC, _yy + 4 * SC, 3 * SC, 14 * SC, 1); );
+  frect(14 * SC, _yy, 112 * SC, 19 * SC, 4 * SC);
+  _on ? ( acc(1); gfx_rect(14 * SC, _yy + 3 * SC, 3 * SC, 13 * SC, 1); );
   fnt(5); _on ? gfx_set(0.95, 0.96, 0.98, 1) : gfx_set(0.62, 0.65, 0.72, 1);
-  text_l(_k == 0 ? "TONO" : _k == 1 ? "DINAMICA" : "MOVIMIENTO", 26 * SC, _yy, 22 * SC);
+  text_l(_k == 0 ? "TONO" : _k == 1 ? "DINAMICA" : _k == 2 ? "MOVIMIENTO" : "COLOR", 26 * SC, _yy, 19 * SC);
   // punto si hay algo encendido en la pestana
-  _act = _k == 0 ? (slider18 >= 0.05 || slider16 > 20.5 || slider17 < 19990) : _k == 1 ? (slider19 >= 0.05 || slider22 > -79.95) : slider24 > 0.05;
-  _act ? ( acc(1); gfx_circle(14 * SC + 100 * SC, _yy + 11 * SC, 3 * SC, 1, 1); );
-  hit_add(14 * SC, _yy, 112 * SC, 22 * SC, 52 + _k);
+  _act = _k == 0 ? (slider18 >= 0.05 || slider16 > 20.5 || slider17 < 19990) : _k == 1 ? (slider19 >= 0.05 || slider22 > -79.95) : _k == 2 ? (slider24 > 0.05 || slider32 >= 0.5) : (abs(slider35) >= 0.05 || slider37 >= 0.05 || slider38 >= 0.05);
+  _act ? ( acc(1); gfx_circle(14 * SC + 100 * SC, _yy + 9.5 * SC, 3 * SC, 1, 1); );
+  hit_add(14 * SC, _yy, 112 * SC, 19 * SC, 52 + _k);
   _k += 1;
 );
 _ky = py + 190 * SC; _kr = 17 * SC; _kx = 176 * SC; _ks = 72 * SC;
@@ -1183,6 +1217,7 @@ tab == 0 ? (
   fmt_f(#s, slider16); knob(14, _kx, _ky, _kr, "Corte grave", slider16 > 20.5 ? #s : "Apagado", ctl_get(14), 0, 1); _kx += _ks;
   fmt_f(#s, slider17); knob(15, _kx, _ky, _kr, "Corte agudo", slider17 < 19990 ? #s : "Apagado", ctl_get(15), 0, 1); _kx += _ks + 10 * SC;
   sprintf(#s, "%.1f dB", slider18); knob(16, _kx, _ky, _kr, "Anti-eses", slider18 >= 0.05 ? #s : "Apagado", ctl_get(16), 0, 1); _kx += _ks;
+  sprintf(#s, "%d %%", floor(slider33 + 0.5)); knob(26, _kx, _ky, _kr, "Centro", slider33 >= 0.5 ? #s : "Solo lados", ctl_get(26), 0, 1); _kx += _ks;
 ) : tab == 1 ? (
   sprintf(#s, "%.1f dB", slider19); knob(17, _kx, _ky, _kr, "Ducking", slider19 >= 0.05 ? #s : "Apagado", ctl_get(17), 0, 1); _kx += _ks;
   sprintf(#s, "%.1f dB", slider21); knob(18, _kx, _ky, _kr, "Umbral", #s, ctl_get(18), 0, slider19 >= 0.05); _kx += _ks;
@@ -1195,9 +1230,16 @@ tab == 0 ? (
   fnt(6); dyn_now > 0.05 ? gfx_set(1.0, 0.45, 0.40, 1) : gfx_set(0.55, 0.58, 0.65, 1);
   dyn_disp = max(min(dyn_now, 60), dyn_disp - 0.5); sprintf(#s, "-%.1f dB", dyn_disp); text_l(#s, _kx, py + 178 * SC, 20 * SC);
   _kx += 80 * SC;
+) : tab == 3 ? (
+  fmt_f(#s, slider34); knob(27, _kx, _ky, _kr, "EQ frecuencia", #s, ctl_get(27), 0, abs(slider35) >= 0.05); _kx += _ks;
+  sprintf(#s, "%+.1f dB", slider35); knob(28, _kx, _ky, _kr, "EQ ganancia", abs(slider35) >= 0.05 ? #s : "Apagado", ctl_get(28), 1, 1); _kx += _ks;
+  sprintf(#s, "%.2f", slider36); knob(29, _kx, _ky, _kr, "EQ Q", #s, ctl_get(29), 0, abs(slider35) >= 0.05); _kx += _ks + 20 * SC;
+  sprintf(#s, "%d %%", floor(slider37 + 0.5)); knob(37, _kx, _ky, _kr, "Chorus", slider37 >= 0.05 ? #s : "Apagado", ctl_get(37), 0, 1); _kx += _ks;
+  sprintf(#s, "%d %%", floor(slider38 + 0.5)); knob(38, _kx, _ky, _kr, "Pegamento", slider38 >= 0.05 ? #s : "Apagado", ctl_get(38), 0, 1); _kx += _ks;
 ) : (
   sprintf(#s, "%d %%", floor(slider10 + 0.5)); knob(22, _kx, _ky, _kr, "Modulacion", slider10 >= 0.5 ? #s : "Apagada", ctl_get(22), 0, 1); _kx += _ks;
   sprintf(#s, "%.2f Hz", slider11); knob(23, _kx, _ky, _kr, "Velocidad", #s, ctl_get(23), 0, slider10 >= 0.5); _kx += _ks + 20 * SC;
+  fmt_ms(#s, slider32); knob(25, _kx, _ky, _kr, "Crecimiento", slider32 >= 0.5 ? #s : "Apagado", ctl_get(25), 0, 1); _kx += _ks + 20 * SC;
   sprintf(#s, "%d %%", floor(slider24 + 0.5)); knob(24, _kx, _ky, _kr, "Shimmer", slider24 >= 0.05 ? #s : "Apagado", ctl_get(24), 0, !slider27); _kx += _ks - 20 * SC;
   fnt(2); gfx_set(0.62, 0.65, 0.72, slider24 >= 0.05 ? 1 : 0.5); text_l("Intervalo", _kx + 4 * SC, py + 154 * SC, 14 * SC);
   dropdown(34, _kx, py + 177 * SC, 140 * SC, 26 * SC, "", shim_name(slider25)); _kx += 150 * SC;
